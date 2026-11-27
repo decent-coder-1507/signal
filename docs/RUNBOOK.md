@@ -84,4 +84,5 @@ Caddy provides HTTPS automatically.
 ## Autostart (Windows logon) and memory cap (ADR-028)
 - Task Scheduler → `SIGNAL` runs at logon, hidden: `conhost.exe --headless wsl.exe -d Alpine -u root --exec sh "<repo>/scripts/autostart.sh"`. Log: `/var/log/signal-autostart.log` in Alpine.
 - Disable: Task Scheduler → SIGNAL → Disable (or `Unregister-ScheduledTask SIGNAL`). Stop now: `wsl --terminate Alpine`.
-- `%USERPROFILE%\.wslconfig`: `[wsl2] memory=3GB` and `[experimental] autoMemoryReclaim=gradual`. Changes apply after `wsl --shutdown` or a reboot, and affect all WSL distros.
+- Triggers: at logon, plus every 10 minutes with "ignore new instance". While SIGNAL runs, the repeat does nothing; if WSL drops, SIGNAL is back within 10 minutes.
+- Memory (ADR-031): no global `.wslconfig` cap (it affected other projects; the old file is kept as `.wslconfig.signal-disabled`). Each SIGNAL container has its own `mem_limit` in `docker-compose.yml`; the database is protected with `oom_score_adj`.
