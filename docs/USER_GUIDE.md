@@ -31,7 +31,7 @@ SIGNAL can read three personal feeds alongside the public sources. Each one is o
 - **Newsletters:** only mail that a Gmail filter puts under the `SIGNAL` label is read. Your inbox is never opened.
 - **X:** the accounts you follow and your bookmarks.
 - **Instagram:** your saved posts and the creators you list in `config/social.yaml`.
-X and Instagram are read through your own Chrome on this laptop, every two hours, and SIGNAL never posts. Setup is in the Runbook, under *Personal sources*.
+X and Instagram are read through your own Chrome on this laptop, only when you click **Fetch X & Instagram** in Settings → Sources. SIGNAL never posts. Everything lands in the same Today feed and Brief as your other sources. Setup is in the Runbook, under *Personal sources*.
 
 ## Writing with Studio (the never-invent rule)
 - Every factual line in a draft must trace to a stored source or to your **raw-material bank**. Personal stories come only from what you saved or typed into the ask-me questions. If you skip a question, the draft won't pretend you have that experience.

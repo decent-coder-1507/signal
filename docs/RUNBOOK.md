@@ -87,6 +87,9 @@ Caddy provides HTTPS automatically.
 - Triggers: at logon, plus every 10 minutes with "ignore new instance". While SIGNAL runs, the repeat does nothing; if WSL drops, SIGNAL is back within 10 minutes.
 - Memory (ADR-031): no global `.wslconfig` cap (it affected other projects; the old file is kept as `.wslconfig.signal-disabled`). Each SIGNAL container has its own `mem_limit` in `docker-compose.yml`; the database is protected with `oom_score_adj`.
 
+## Deploy a code change
+`wsl -d Alpine -u root --exec sh -c "setsid sh '<repo>/scripts/deploy.sh' </dev/null >/dev/null 2>&1 &"` rebuilds api/worker/scheduler/web, restarts them and seeds config changes. It runs detached; log: `/tmp/signal-deploy.log` in Alpine (ends with `DEPLOY_DONE`).
+
 ## Personal sources (ADR-032)
 **Gmail newsletters** (read-only, one label):
 1. Gmail → Settings → Labels → create `SIGNAL`.
@@ -98,5 +101,6 @@ Caddy provides HTTPS automatically.
 **X and Instagram** (OpenCLI, through your Chrome on this laptop):
 1. `npm install -g @jackwener/opencli` and the *OpenCLI* extension from the Chrome Web Store, **in the Chrome profile where you are logged in to x.com and instagram.com**. `opencli doctor` must show `extensionConnected: true`.
 2. Check: `opencli twitter timeline --type following --limit 3` returns tweets (not `AUTH_REQUIRED`).
-3. Edit `config/social.yaml` (add Instagram creators you follow), run `.venv\Scripts\python.exe scripts\social_collect.py --force` once, then `--install` to register the hidden task `SIGNAL-social` (every 2 h + at logon).
-4. Last pass: `data/inbox/social/status.json`. Disable: Task Scheduler → SIGNAL-social → Disable.
+3. `config/social.yaml`: `chrome_profile` is the OpenCLI alias of that profile (`opencli profile list`, `opencli profile rename <id> srijoy`); add Instagram creators you follow.
+4. Once: `.venv\Scripts\python.exe scripts\social_collect.py --register` (registers the `signal-social://` link for your Windows user; no admin, no background process).
+5. Settings → Sources → **Fetch X & Instagram**. Chrome asks once to open the link; the collector reads your feeds, then SIGNAL ingests them. Nothing runs on a schedule. Last pass: `data/inbox/social/status.json`.
