@@ -115,7 +115,8 @@ async def test_every_default_routine_runs_on_schedule(
     await prepare(seeded, base)
     routines = list((await seeded.execute(select(Routine))).scalars())
     for r in routines:
-        r.created_at, r.last_run_at = base, base
+        # Fresh schedule from base: no claim yet, so nothing looks like a lost job to the scheduler.
+        r.created_at, r.last_run_at = base, None
         if r.name == "daily_brief":  # Telegram is off the product surface (ADR-027); the adapter stays tested
             r.channels = ["app", "telegram"]
     await seeded.commit()

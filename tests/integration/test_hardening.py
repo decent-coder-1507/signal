@@ -194,7 +194,8 @@ async def test_seven_days_of_briefs_without_intervention(
     start = datetime(2026, 11, 9, 0, 0, tzinfo=UTC)  # Monday 05:30 IST
     await seed_fixture_sources(seeded, include_broken=False)
     for r in (await seeded.execute(select(Routine))).scalars():
-        r.created_at, r.last_run_at = start, start
+        # Fresh schedule from start: no claim yet, so nothing looks like a lost job to the scheduler.
+        r.created_at, r.last_run_at = start, None
         if r.name == "continuous_ingest":
             r.cron = "0 6 * * *"
         if r.name in ("content_nudges", "metrics_prompts"):
