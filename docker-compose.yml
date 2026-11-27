@@ -3,6 +3,8 @@ name: signal
 services:
   db:
     image: pgvector/pgvector:pg16
+    mem_limit: 512m
+    oom_score_adj: -500   # the database is the last thing the kernel should kill
     environment:
       POSTGRES_USER: signal
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-signal}
@@ -13,12 +15,14 @@ services:
     restart: unless-stopped
   redis:
     image: redis:7-alpine
+    mem_limit: 128m
     ports: ["${SIGNAL_REDIS_PORT:-6390}:6379"]
     volumes: ["signal_redis:/data"]
     healthcheck: {test: ["CMD", "redis-cli", "ping"], interval: 5s, retries: 20}
     restart: unless-stopped
   api:
     profiles: [full]
+    mem_limit: 1200m   # runs Claude CLI for user actions (drafts, Ask)
     build: {context: ., dockerfile: deploy/python.Dockerfile, network: host}
     command: uv run --no-sync uvicorn signal_api.main:app --host 0.0.0.0 --port 8710
     env_file: [{path: .env, required: false}]
@@ -28,6 +32,7 @@ services:
     ports: ["8710:8710"]
   worker:
     profiles: [full]
+    mem_limit: 1500m   # up to 4 parallel Claude CLI calls + the embedding model
     build: {context: ., dockerfile: deploy/python.Dockerfile, network: host}
     command: uv run --no-sync arq signal_worker.main.WorkerSettings
     env_file: [{path: .env, required: false}]
@@ -36,6 +41,7 @@ services:
     volumes: ["./data:/app/data", "claude_home:/home/signal/.claude"]
   scheduler:
     profiles: [full]
+    mem_limit: 256m
     build: {context: ., dockerfile: deploy/python.Dockerfile, network: host}
     command: uv run --no-sync python -m signal_scheduler.main
     env_file: [{path: .env, required: false}]
@@ -43,6 +49,7 @@ services:
     depends_on: {db: {condition: service_healthy}, redis: {condition: service_healthy}}
   web:
     profiles: [full]
+    mem_limit: 384m
     build: {context: ., dockerfile: deploy/web.Dockerfile, network: host, args: {SIGNAL_API_URL: "http://api:8710"}}
     environment: {SIGNAL_API_URL: "http://api:8710"}
     ports: ["3710:3710"]
@@ -50,6 +57,7 @@ services:
   toolbox:
     # Linux dev/test toolbox (ADR-024): `python scripts/dev.py linux <cmd>`
     profiles: [dev]
+    mem_limit: 1800m   # tests: pytest + Next dev server + Chromium; over the limit only the toolbox is affected
     build: {context: ., dockerfile: deploy/toolbox.Dockerfile, network: host}
     network_mode: host
     volumes:
