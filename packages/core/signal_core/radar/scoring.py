@@ -301,8 +301,12 @@ async def _judge(
     await session.flush()
 
 
-def mmr(stories: list[Story], k: int, lam: float) -> list[Story]:
-    """Maximal Marginal Relevance on centroids so the brief is not 6 stories about one launch."""
+def mmr(stories: list[Story], k: int, lam: float, dup_cosine: float | None = None) -> list[Story]:
+    """Maximal Marginal Relevance on centroids so the brief is not 6 stories about one launch.
+
+    MMR only lowers a near-duplicate's rank; with few strong candidates it still picks it. `dup_cosine` is a hard
+    floor: a story at least this similar to one already chosen is skipped (28 Nov: two posts from one blog about
+    the same Google product stayed separate stories under the stricter same-source join and both led the brief)."""
     pool = [s for s in stories if s.centroid is not None and s.final_score > -0.5]
     if not pool:
         return []
@@ -315,6 +319,10 @@ def mmr(stories: list[Story], k: int, lam: float) -> list[Story]:
             return lam * (s.final_score / top) - (1 - lam) * div
 
         best = max(pool, key=gain)
-        chosen.append(best)
         pool.remove(best)
+        if dup_cosine is not None and any(
+            cosine(list(best.centroid), list(c.centroid)) >= dup_cosine for c in chosen
+        ):
+            continue
+        chosen.append(best)
     return chosen

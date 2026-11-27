@@ -110,7 +110,10 @@ async def assemble(
         return bool(s.last_shown_at and s.material_update_at and s.material_update_at > s.last_shown_at)
 
     eligible = [s for s in pool if s.final_score >= min_score and (not s.last_shown_at or is_update(s))]
-    top = mmr(eligible, max_stories, cfg.scoring.mmr_lambda)
+    from signal_core.radar.cluster import cfg_now
+
+    # Never two stories about one thing: anything as similar as the clustering merge threshold is a duplicate.
+    top = mmr(eligible, max_stories, cfg.scoring.mmr_lambda, cfg_now().merge_threshold)
     exploration: Story | None = None
     if cfg.scoring.exploration_slot and len(top) >= 5:
         # 10% "outside your usual" slot (filter-bubble guard, §20.1): best story on a topic not already covered.

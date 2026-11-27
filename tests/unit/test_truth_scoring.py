@@ -67,6 +67,14 @@ def test_mmr_prefers_diversity() -> None:
     assert mmr([a, a2, b], 2, 1.0) == [a, a2]  # λ=1 → pure relevance  # type: ignore[arg-type]
 
 
+def test_mmr_never_picks_a_near_duplicate_with_a_floor() -> None:
+    # Two posts about one product (cos ≈ 0.99) both led the brief when few other stories were strong.
+    a, a2, b = _s(0.9, [1, 0, 0]), _s(0.89, [0.99, 0.1, 0]), _s(0.3, [0, 1, 0])
+    assert mmr([a, a2], 2, 0.7) == [a, a2]  # type: ignore[arg-type]  # soft MMR alone keeps both
+    assert mmr([a, a2], 2, 0.7, 0.84) == [a]  # type: ignore[arg-type]
+    assert mmr([a, a2, b], 3, 1.0, 0.84) == [a, b]  # type: ignore[arg-type]
+
+
 def test_signal_and_credibility() -> None:
     one = [{"name": "Blog", "tier": 3, "role": "report", "signal_meta": {}}]
     many = [
