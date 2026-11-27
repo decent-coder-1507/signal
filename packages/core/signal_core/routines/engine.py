@@ -9,7 +9,7 @@ from __future__ import annotations
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from zoneinfo import ZoneInfo
 
@@ -157,3 +157,25 @@ async def run_routine(routine_id: str, now: str | None = None, params: dict[str,
 async def due_routines(session: AsyncSession, now: datetime) -> list[Routine]:
     rows = (await session.execute(select(Routine).where(Routine.enabled.is_(True)))).scalars().all()
     return [r for r in rows if is_due(r, now)]
+
+
+LOST_GRACE = timedelta(minutes=20)
+LOST_HORIZON = timedelta(hours=24)
+
+
+async def lost_routines(session: AsyncSession, now: datetime) -> list[Routine]:
+    """Routines the scheduler claimed (last_run_at set) whose job never started: no run began at or after the
+    claim, LOST_GRACE after it. Happens when the worker or WSL dies with the job queued; without recovery the day's
+    brief is silently skipped until the next cron slot. A run records the claim time as its start, so a missing
+    run is exact. Only claims within LOST_HORIZON are recovered, so an old gap never triggers a stale run."""
+    from sqlalchemy import exists
+
+    started = exists().where(Run.routine_id == Routine.id, Run.started_at >= Routine.last_run_at)
+    q = select(Routine).where(
+        Routine.enabled.is_(True),
+        Routine.last_run_at.is_not(None),
+        Routine.last_run_at <= now - LOST_GRACE,
+        Routine.last_run_at >= now - LOST_HORIZON,
+        ~started,
+    )
+    return list((await session.execute(q)).scalars())

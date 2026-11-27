@@ -62,3 +62,28 @@ async def test_scheduler_tick_enqueues_due_routines_inline(seeded: AsyncSession)
 
 def test_engine_module_exports() -> None:
     assert callable(engine.is_due)
+
+
+async def test_claimed_but_never_started_routine_is_recovered(seeded: AsyncSession) -> None:
+    # 27 Nov: the scheduler claimed the daily brief (last_run_at set) but WSL died with the job queued; no run
+    # ever started, and the brief was silently skipped until the next 07:30.
+    now = datetime(2026, 11, 27, 12, 0, tzinfo=UTC)
+    claimed = now - timedelta(minutes=45)
+    lost = Routine(name="t_lost", cron="30 7 * * 1-5", steps=[], channels=[], last_run_at=claimed)
+    fresh = Routine(
+        name="t_fresh", cron="30 7 * * 1-5", steps=[], channels=[], last_run_at=now - timedelta(minutes=5)
+    )
+    stale = Routine(
+        name="t_stale", cron="30 7 * * 1-5", steps=[], channels=[], last_run_at=now - timedelta(days=3)
+    )
+    done = Routine(name="t_done", cron="30 7 * * 1-5", steps=[], channels=[], last_run_at=claimed)
+    seeded.add_all([lost, fresh, stale, done])
+    await seeded.flush()
+    seeded.add(Run(routine_id=done.id, name="t_done", status="ok", started_at=claimed))  # its job did run
+    await seeded.flush()
+
+    names = {r.name for r in await engine.lost_routines(seeded, now)}
+    assert "t_lost" in names  # claimed 45 min ago, never started: recover
+    assert "t_fresh" not in names  # within the 20-minute grace: may still be queued
+    assert "t_stale" not in names  # older than 24 h: never resurrect a stale slot
+    assert "t_done" not in names  # a run started at the claim time
