@@ -149,8 +149,13 @@ async def enrich_pending(
             # Entities must literally appear in the item (anti-hallucination).
             hay = (item.title + " " + (item.text or "")).lower()
             ents = {k: [n for n in v if n and n.lower() in hay] for k, v in ents.items()}
-            session.add(
-                ItemEnrichment(
+            # Idempotent: a concurrent run (the brief and the 30-min ingest) or a repeated id in one model reply
+            # must not abort the step on uq_item_enrichments_item_id. The first enrichment wins.
+            written = await session.execute(
+                insert(ItemEnrichment)
+                .values(
+                    id=uuid7(),
+                    user_id=OWNER_ID,
                     item_id=item.id,
                     summary_1line=out.summary_1line,
                     summary_short=out.summary_short,
@@ -166,7 +171,11 @@ async def enrich_pending(
                     prompt_version=res.prompt_version,
                     model=res.model,
                 )
+                .on_conflict_do_nothing(index_elements=["item_id"])
+                .returning(ItemEnrichment.id)
             )
+            if written.scalar_one_or_none() is None:
+                continue
             for key, names in ents.items():
                 for n in names[:8]:
                     eid = await upsert_entity(session, ENTITY_TYPES[key], n)

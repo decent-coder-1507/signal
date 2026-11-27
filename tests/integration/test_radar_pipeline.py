@@ -219,3 +219,22 @@ async def test_one_failed_enrichment_batch_does_not_abort_the_rest(
     monkeypatch.setitem(GENERATORS, "enrich_items", flaky)
     out = await run_all(seeded)
     assert out["enriched"] > 0  # the other batches still went through
+
+
+async def test_repeated_or_concurrent_enrichment_never_aborts_the_step(
+    seeded: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # 28 Nov: the model repeated an item id (or the 30-min ingest enriched it first) and the insights step died
+    # on uq_item_enrichments_item_id. The first enrichment must win and the step must go on.
+    from signal_core.llm.mock_generators import enrich_items
+
+    def doubled(inputs):  # type: ignore[no-untyped-def]
+        out = enrich_items(inputs)
+        out["items"] = out["items"] + out["items"][:1]
+        return out
+
+    monkeypatch.setitem(GENERATORS, "enrich_items", doubled)
+    out = await run_all(seeded)
+    assert out["enriched"] > 0
+    ids = (await seeded.execute(select(ItemEnrichment.item_id))).scalars().all()
+    assert len(ids) == len(set(ids))
