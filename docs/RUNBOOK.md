@@ -86,3 +86,17 @@ Caddy provides HTTPS automatically.
 - Disable: Task Scheduler → SIGNAL → Disable (or `Unregister-ScheduledTask SIGNAL`). Stop now: `wsl --terminate Alpine`.
 - Triggers: at logon, plus every 10 minutes with "ignore new instance". While SIGNAL runs, the repeat does nothing; if WSL drops, SIGNAL is back within 10 minutes.
 - Memory (ADR-031): no global `.wslconfig` cap (it affected other projects; the old file is kept as `.wslconfig.signal-disabled`). Each SIGNAL container has its own `mem_limit` in `docker-compose.yml`; the database is protected with `oom_score_adj`.
+
+## Personal sources (ADR-032)
+**Gmail newsletters** (read-only, one label):
+1. Gmail → Settings → Labels → create `SIGNAL`.
+2. Create a filter (search options → *Create filter*), e.g. `from:(mail.langchain.com OR qdrant.com OR …)` → *Apply the label: SIGNAL* (and *Also apply to matching conversations*). Only mail with this label is ever read.
+3. Google Account → Security → 2-Step Verification → *App passwords* → create one for "SIGNAL" (Workspace accounts need IMAP + app passwords allowed by the admin).
+4. In `.env`: `SIGNAL_IMAP_URL=imaps://you%40gmail.com:APPPASSWORD@imap.gmail.com/SIGNAL` (write `@` in the address as `%40`; no spaces in the app password).
+5. `wsl -d Alpine -u root --exec sh -c "cd '<repo>' && docker compose --profile full up -d api worker scheduler"`, then Settings → Sources → *Newsletters inbox* → enable → Test.
+
+**X and Instagram** (OpenCLI, through your Chrome on this laptop):
+1. `npm install -g @jackwener/opencli` and the *OpenCLI* extension from the Chrome Web Store, **in the Chrome profile where you are logged in to x.com and instagram.com**. `opencli doctor` must show `extensionConnected: true`.
+2. Check: `opencli twitter timeline --type following --limit 3` returns tweets (not `AUTH_REQUIRED`).
+3. Edit `config/social.yaml` (add Instagram creators you follow), run `.venv\Scripts\python.exe scripts\social_collect.py --force` once, then `--install` to register the hidden task `SIGNAL-social` (every 2 h + at logon).
+4. Last pass: `data/inbox/social/status.json`. Disable: Task Scheduler → SIGNAL-social → Disable.

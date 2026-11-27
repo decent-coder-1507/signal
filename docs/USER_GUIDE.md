@@ -26,6 +26,13 @@ Short on time? **2-minute mode** on Today (read the top 3 one-liners) still coun
 | **Settings** | Profile, topics and weights, sources (health, OPML), routines (cron builder), watches, channels (in-app, browser notifications, email) and quiet hours, security (password, 2FA, API token), feature flags |
 | **Ops** | Health, runs, LLM ledger, costs vs budget, evals, engine quality (benchmark), source health, dead letters |
 
+## Your own feeds: newsletters, X, Instagram
+SIGNAL can read three personal feeds alongside the public sources. Each one is optional and read-only.
+- **Newsletters:** only mail that a Gmail filter puts under the `SIGNAL` label is read. Your inbox is never opened.
+- **X:** the accounts you follow and your bookmarks.
+- **Instagram:** your saved posts and the creators you list in `config/social.yaml`.
+X and Instagram are read through your own Chrome on this laptop, every two hours, and SIGNAL never posts. Setup is in the Runbook, under *Personal sources*.
+
 ## Writing with Studio (the never-invent rule)
 - Every factual line in a draft must trace to a stored source or to your **raw-material bank**. Personal stories come only from what you saved or typed into the ask-me questions. If you skip a question, the draft won't pretend you have that experience.
 - A draft can't reach **Ready** while it has banned phrases or em dashes, unsupported or uncited claims, high safety flags, or copied passages. You can override with a written reason; the reason is stored.
