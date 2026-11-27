@@ -1,9 +1,8 @@
-# Host-side social collector (ADR-032): scripts/social_collect.py runs these OpenCLI commands against YOUR
+# Host-side social collector (ADR-032): when you click Fetch X & Instagram, scripts/social_collect.py runs these OpenCLI commands against YOUR
 # logged-in Chrome on this laptop and drops the JSON where the social_inbox sources read it.
 # Read-only commands only. Keep volumes low: this is your own account, read the way you would read it.
 chrome_profile: srijoy    # OpenCLI alias of the Chrome profile signed in to X/Instagram/Gmail (opencli profile list)
-every_hours: 2            # the Windows task runs the collector this often
-quiet_hours: [1, 7]       # local (IST) hours [from, to) with no collection
+quiet_hours: [1, 7]       # local (IST) hours [from, to) with no collection when run without --force
 pause_between_s: 20       # gap between commands, so the reads look like a person, not a scraper
 keep_days: 3              # drops older than this are pruned (items are already in SIGNAL by then)
 jobs:

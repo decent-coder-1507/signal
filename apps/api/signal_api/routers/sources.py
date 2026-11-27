@@ -221,3 +221,25 @@ async def opml(file: UploadFile, _: CurrentUser, db: DB) -> dict[str, int]:
         return await import_opml(db, data)
     except Exception as e:
         raise HTTPException(400, f"could not parse OPML: {e}") from e
+
+
+@router.get("/social/status")
+async def social_status(_: CurrentUser, db: DB) -> dict[str, Any]:
+    """Last pass of the host-side OpenCLI collector (ADR-032) and the social_inbox sources to fetch after it.
+    The web's "Fetch X & Instagram" button starts the collector via the signal-social:// link, polls this until
+    `at` changes, then calls /sources/{id}/fetch for each source listed here."""
+    import json
+
+    from signal_core.settings import get_settings
+
+    f = get_settings().data_dir / "inbox" / "social" / "status.json"
+    last: dict[str, Any] | None = None
+    try:
+        last = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        last = None
+    rows = (await db.execute(select(Source).where(Source.type == "social_inbox"))).scalars().all()
+    return {
+        "last": last,
+        "sources": [{"id": str(s.id), "name": s.name, "enabled": s.enabled} for s in rows],
+    }

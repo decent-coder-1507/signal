@@ -13,6 +13,7 @@ import { api, get, post, put } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import { fmtDateTime } from "@/lib/labels";
 import type { Source } from "@/lib/types";
+import { SocialFetch } from "./social-fetch";
 
 type TestResult = {
   ok: boolean;
@@ -21,7 +22,7 @@ type TestResult = {
   error?: string;
 };
 
-const TYPES = ["rss", "hn", "arxiv", "github", "github_trending", "hf", "youtube", "podcast", "reddit", "producthunt", "x", "email_in"];
+const TYPES = ["rss", "hn", "arxiv", "github", "github_trending", "hf", "youtube", "podcast", "reddit", "producthunt", "x", "email_in", "social_inbox"];
 
 export function SourcesTab() {
   const qc = useQueryClient();
@@ -54,6 +55,7 @@ export function SourcesTab() {
 
   return (
     <div className="space-y-4">
+      <SocialFetch />
       {flagged.length > 0 && (
         <p className="flex items-start gap-2 rounded-md border border-warn/40 bg-warn/10 px-3 py-2 text-sm">
           <AlertTriangle size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden />

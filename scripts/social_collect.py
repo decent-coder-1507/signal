@@ -5,9 +5,10 @@ OpenCLI commands in config/social.yaml (OpenCLI drives your already-logged-in Ch
 Bridge extension) and writes each result to data/inbox/social/<platform>/<stamp>-<job>.json, which the
 `social_inbox` sources ingest. No cookies or passwords are read, copied or stored. Nothing is ever posted.
 
-    python scripts/social_collect.py            # one collection pass (what the scheduled task runs)
-    python scripts/social_collect.py --force    # ignore quiet hours
-    python scripts/social_collect.py --install  # register the hidden Windows task "SIGNAL-social"
+    python scripts/social_collect.py --register  # once: lets SIGNAL's "Fetch X & Instagram" button start it
+    python scripts/social_collect.py --force     # one pass from the terminal
+
+Nothing runs on a schedule: a pass happens only when you click the button (or run it yourself).
 
 Status of the last pass: data/inbox/social/status.json.
 """
@@ -31,7 +32,6 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 INBOX = ROOT / "data" / "inbox" / "social"
 TZ = ZoneInfo("Asia/Kolkata")
-TASK = "SIGNAL-social"
 
 
 def load_config() -> dict[str, Any]:
@@ -136,34 +136,49 @@ def collect(force: bool = False) -> int:
     return 0 if any(r["ok"] for r in results) else 1
 
 
-def install() -> None:
-    """Hidden task every N hours (ignore-new-instance), run with this repo's venv Python."""
-    every = int(load_config().get("every_hours", 2))
-    py = Path(sys.executable)
-    # A hidden console (like the SIGNAL task) rather than pythonw: the venv pythonw launcher hung under Task Scheduler.
-    exe = py.with_name("python.exe")
-    script = Path(__file__).resolve()
-    ps = f"""
-$ErrorActionPreference = 'Stop'
-$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless "{exe}" "{script}"' -WorkingDirectory '{ROOT}'
-$t1 = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-$p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
-$t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Hours {every})
-$s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t1,$t2 -Principal $p -Settings $s -Description 'SIGNAL: read X/Instagram via OpenCLI into data/inbox/social (ADR-032)' -Force | Out-Null
-'registered {TASK}: every {every} h and at logon'
-"""
-    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
+LINK = "signal-social"
+MIN_GAP_S = 300  # a click within 5 min of the last pass returns the last result instead of reading again
+
+
+def register_link() -> None:
+    """Register the signal-social:// link for this Windows user (HKCU, no admin, no background process).
+    SIGNAL's "Fetch X & Instagram" button opens it; Chrome asks once before opening the app. The URL itself is
+    ignored, so a link cannot pass commands; the only effect is one read-only collection pass."""
+    import winreg
+
+    exe = Path(sys.executable).with_name("python.exe")
+    cmd = f'conhost.exe --headless "{exe}" "{Path(__file__).resolve()}" --from-link'
+    base = rf"Software\Classes\{LINK}"
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base) as k:
+        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "URL:SIGNAL social collector")
+        winreg.SetValueEx(k, "URL Protocol", 0, winreg.REG_SZ, "")
+    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, base + r"\shell\open\command") as k:
+        winreg.SetValueEx(k, "", 0, winreg.REG_SZ, cmd)
+    print(f"registered {LINK}:// -> {cmd}")
+
+
+def recently_collected() -> bool:
+    try:
+        return time.time() - (INBOX / "status.json").stat().st_mtime < MIN_GAP_S
+    except OSError:
+        return False
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--force", action="store_true", help="ignore quiet hours")
-    ap.add_argument("--install", action="store_true", help="register the Windows scheduled task")
+    ap.add_argument(
+        "--register", action="store_true", help="register the signal-social:// link for the web button"
+    )
+    ap.add_argument("--from-link", nargs="?", const="", help=argparse.SUPPRESS)
     a = ap.parse_args()
-    if a.install:
-        install()
+    if a.register:
+        register_link()
         return 0
+    if a.from_link is not None:
+        if recently_collected():
+            return 0
+        return collect(force=True)
     return collect(a.force)
 
 
