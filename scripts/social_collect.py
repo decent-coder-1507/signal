@@ -55,14 +55,26 @@ def parse_output(out: str) -> tuple[list[dict[str, Any]] | None, dict[str, Any] 
         return [r for r in doc if isinstance(r, dict)], None
     if isinstance(doc, dict) and doc.get("ok") is False:
         err = doc.get("error")
+        if isinstance(err, dict) and err.get("code") == "EMPTY_RESULT":
+            return [], None  # e.g. no bookmarks yet
         return None, err if isinstance(err, dict) else {"code": "ERROR", "message": str(err)}
     if isinstance(doc, dict) and isinstance(doc.get("data"), list):
         return [r for r in doc["data"] if isinstance(r, dict)], None
     return None, {"code": "UNEXPECTED", "message": str(doc)[:300]}
 
 
-def run_job(opencli: str, job: dict[str, Any], now: datetime) -> dict[str, Any]:
-    cmd = [opencli, *[str(a) for a in job["args"]], "-f", "json", "--window", "background"]
+def run_job(opencli: str, job: dict[str, Any], now: datetime, profile: str) -> dict[str, Any]:
+    # Pinned to one Chrome profile: OpenCLI never reads any other profile on this laptop.
+    cmd = [
+        opencli,
+        "--profile",
+        profile,
+        *[str(a) for a in job["args"]],
+        "-f",
+        "json",
+        "--window",
+        "background",
+    ]
     env = {**os.environ, "OPENCLI_SITE_SLOTS": "1"}
     try:
         p = subprocess.run(
@@ -106,12 +118,15 @@ def collect(force: bool = False) -> int:
         raise SystemExit(
             "opencli not found: npm install -g @jackwener/opencli (and the OpenCLI Chrome extension)"
         )
+    profile = str(cfg.get("chrome_profile") or "")
+    if not profile:
+        raise SystemExit("config/social.yaml needs chrome_profile (see: opencli profile list)")
     INBOX.mkdir(parents=True, exist_ok=True)
     results = []
     for i, job in enumerate(cfg.get("jobs", [])):
         if i:
             time.sleep(float(cfg.get("pause_between_s", 20)))
-        r = run_job(opencli, job, datetime.now(UTC))
+        r = run_job(opencli, job, datetime.now(UTC), profile)
         results.append(r)
         print(json.dumps(r, ensure_ascii=False))
     pruned = prune(int(cfg.get("keep_days", 3)), now)
