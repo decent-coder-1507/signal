@@ -140,12 +140,12 @@ def install() -> None:
     """Hidden task every N hours (ignore-new-instance), run with this repo's venv Python."""
     every = int(load_config().get("every_hours", 2))
     py = Path(sys.executable)
-    pyw = py.with_name("pythonw.exe")
-    exe = pyw if pyw.exists() else py
+    # A hidden console (like the SIGNAL task) rather than pythonw: the venv pythonw launcher hung under Task Scheduler.
+    exe = py.with_name("python.exe")
     script = Path(__file__).resolve()
     ps = f"""
 $ErrorActionPreference = 'Stop'
-$a = New-ScheduledTaskAction -Execute '{exe}' -Argument '"{script}"' -WorkingDirectory '{ROOT}'
+$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless "{exe}" "{script}"' -WorkingDirectory '{ROOT}'
 $t1 = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
 $p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Hours {every})
