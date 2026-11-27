@@ -7,6 +7,7 @@ import calendar
 import contextlib
 import email
 import email.policy
+import hashlib
 import imaplib
 import json
 import re
@@ -477,10 +478,27 @@ def social_entry(platform: str, row: dict[str, Any]) -> RawEntry | None:
         pid = str(_pick(row, "shortcode", "code", "id", "pk") or "")
         if not url and pid:
             url = f"https://www.instagram.com/p/{pid}/"
+        elif not url and author and text:
+            # OpenCLI's saved/user rows carry no post id: a stable id from author + caption, linked to the profile.
+            pid = hashlib.sha256(f"{author}\n{text}".encode()).hexdigest()[:16]
+            url = f"https://www.instagram.com/{author}/?p={pid}"
     if not text or not pid or not url.startswith(("http://", "https://")):
         return None
     links = [str(x) for x in (row.get("urls") or row.get("links") or []) if isinstance(x, str)]
-    summary = text + ("\n\nLinks: " + " ".join(links) if links else "")
+    extra = []
+    quoted = row.get("quoted_tweet")
+    if isinstance(quoted, dict):
+        quoted = _pick(quoted, "text", "full_text")
+    if isinstance(quoted, str) and quoted.strip():
+        extra.append("Quoting: " + quoted.strip())
+    card = row.get("card")
+    if isinstance(card, dict):
+        card_txt = " — ".join(str(v) for v in (card.get("title"), card.get("description")) if v)
+        if card.get("url"):
+            links.append(str(card["url"]))
+        if card_txt:
+            extra.append("Link card: " + card_txt)
+    summary = "\n\n".join([text, *extra] + (["Links: " + " ".join(links)] if links else []))
     meta: dict[str, Any] = {
         k: row[k] for k in ("likes", "retweets", "replies", "views", "comments", "bookmarks") if k in row
     }

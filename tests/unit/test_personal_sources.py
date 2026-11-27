@@ -103,6 +103,29 @@ def test_instagram_rows_use_shortcode_urls() -> None:
         "instagram", {"shortcode": "Cxyz", "user": {"username": "ml.daily"}, "caption": "RAG tip"}
     )
     assert e and e.url == "https://www.instagram.com/p/Cxyz/" and e.author == "ml.daily"
+    # OpenCLI `instagram saved` rows have no id or url: stable id from author + caption, linked to the profile.
+    a = social_entry("instagram", {"index": 1, "user": "ml.daily", "caption": "Eval tip", "type": "reel"})
+    b = social_entry("instagram", {"index": 7, "user": "ml.daily", "caption": "Eval tip", "type": "reel"})
+    assert (
+        a
+        and b
+        and a.external_id == b.external_id
+        and a.url.startswith("https://www.instagram.com/ml.daily/?p=")
+    )
+
+
+def test_x_quoted_tweets_and_link_cards_reach_the_text() -> None:
+    e = social_entry(
+        "x",
+        {
+            "id": "5",
+            "author": "a",
+            "text": "This.",
+            "quoted_tweet": {"text": "Claude Code adds hooks"},
+            "card": {"url": "https://blog.example/hooks", "title": "Hooks guide"},
+        },
+    )
+    assert e and "Quoting: Claude Code adds hooks" in e.summary and "https://blog.example/hooks" in e.summary
 
 
 def test_inbox_reads_every_drop_and_dedupes(tmp_path: Path) -> None:
