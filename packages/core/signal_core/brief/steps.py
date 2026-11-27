@@ -15,8 +15,11 @@ async def step_assemble(ctx: StepContext) -> dict[str, Any]:
     kind = "weekend" if "weekend" in ctx.routine.name else "daily"
     from signal_core.ops.metrics import BRIEF_SECONDS
 
+    # If scoring/insights failed earlier in this run, the brief must say so instead of looking like a quiet day.
+    failed = [ln for ln in ctx.log_lines if "step score: ERROR" in ln or "step insights: ERROR" in ln]
+    params = {**ctx.params, "pipeline_failed": bool(failed)}
     with BRIEF_SECONDS.time():
-        b = await assemble(ctx.session, ctx.now, kind, ctx.params, ctx.run.id)
+        b = await assemble(ctx.session, ctx.now, kind, params, ctx.run.id)
     return {
         "brief_id": str(b.id),
         "kind": b.kind,

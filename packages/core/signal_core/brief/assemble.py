@@ -221,7 +221,12 @@ async def assemble(
             .first()
         )
         quiet = {
-            "message": "Quiet day. Nothing important for you. Here is one evergreen deep-dive instead.",
+            "message": (
+                "Today's news couldn't be processed (the AI step failed). SIGNAL retries automatically on the "
+                "next run; nothing is lost."
+                if params.get("pipeline_failed")
+                else "Quiet day. Nothing important for you. Here is one evergreen deep-dive instead."
+            ),
             "deep_dive": {"story_id": str(deep.id), "title": deep.title} if deep else None,
         }
 
@@ -236,7 +241,7 @@ async def assemble(
         "watches": watches,
         "cards_due": int(cards_due),
         "quiet": quiet,
-        "degraded": degraded,
+        "degraded": degraded or bool(params.get("pipeline_failed")),
         "since": since.isoformat(),
         "generated_at": now.isoformat(),
         # Provenance ("How this brief was made"): what the selection saw, before MMR picked the top stories.
@@ -249,7 +254,7 @@ async def assemble(
         period_end=now,
         content=content,
         rendered_md=render_md(content),
-        degraded=degraded,
+        degraded=degraded or bool(params.get("pipeline_failed")),
     )
     session.add(brief)
     await session.flush()

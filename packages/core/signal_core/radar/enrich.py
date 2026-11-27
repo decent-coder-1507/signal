@@ -17,7 +17,7 @@ from signal_core.db.base import OWNER_ID, uuid7
 from signal_core.db.models import Entity, Item, ItemEnrichment, ItemEntity, Source
 from signal_core.db.session import session_scope
 from signal_core.llm import router as llm
-from signal_core.llm.provider import BudgetExceeded, LLMUnavailable
+from signal_core.llm.provider import BudgetExceeded, LLMError
 from signal_core.logging import get_logger
 from signal_core.ops.metrics import ITEMS_ENRICHED
 from signal_core.settings import get_settings
@@ -132,10 +132,10 @@ async def enrich_pending(
 
     results = await asyncio.gather(*(call(b) for b in batches), return_exceptions=True)
     for batch, res in zip(batches, results, strict=True):
-        if isinstance(res, (LLMUnavailable, BudgetExceeded)):
-            log.warning("enrich_unavailable", error=str(res))
+        if isinstance(res, (LLMError, BudgetExceeded)):  # includes timeouts and LLMUnavailable
+            log.warning("enrich_batch_failed", error=str(res))
             st.skipped_unavailable += len(batch)
-            continue  # items stay 'new'; the brief degrades gracefully (§16.4)
+            continue  # this batch stays 'new' and is retried next run; other batches still count (§16.4)
         if isinstance(res, BaseException):
             raise res
         st.batches += 1

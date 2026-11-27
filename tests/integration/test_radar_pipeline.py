@@ -199,3 +199,23 @@ async def test_sources_tier_drive_primary_roles(seeded: AsyncSession) -> None:
         )
     ).all()
     assert all(role == "primary" for role, tier in rows if tier == 1)
+
+
+async def test_one_failed_enrichment_batch_does_not_abort_the_rest(
+    seeded: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # A single Claude timeout used to raise out of enrich_pending and fail the whole score step.
+    from signal_core.llm.mock_generators import enrich_items
+    from signal_core.llm.provider import LLMError
+
+    calls = {"n": 0}
+
+    def flaky(inputs):  # type: ignore[no-untyped-def]
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise LLMError("Claude CLI timed out after 180s")
+        return enrich_items(inputs)
+
+    monkeypatch.setitem(GENERATORS, "enrich_items", flaky)
+    out = await run_all(seeded)
+    assert out["enriched"] > 0  # the other batches still went through

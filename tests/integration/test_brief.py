@@ -12,7 +12,17 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from signal_api.main import create_app
 from signal_core.brief.assemble import assemble
-from signal_core.db.models import Brief, HabitDay, Item, Notification, Routine, Story, StoryItem, WatchHit
+from signal_core.db.models import (
+    Brief,
+    HabitDay,
+    Item,
+    Notification,
+    Routine,
+    Run,
+    Story,
+    StoryItem,
+    WatchHit,
+)
 from signal_core.demo import fixture_client, seed_fixture_sources
 from signal_core.fixtures_corpus import labels
 from signal_core.radar.jobs import ingest_all_due
@@ -100,6 +110,8 @@ async def test_brief_auto_generates_at_0730_ist(seeded: AsyncSession) -> None:
     await prepare(seeded)
     for r in (await seeded.execute(select(Routine))).scalars():
         r.created_at, r.last_run_at = NOW - timedelta(days=1), NOW - timedelta(minutes=5)
+        # A routine that ran has a run record from its claim time (otherwise the scheduler treats it as lost).
+        seeded.add(Run(routine_id=r.id, name=r.name, status="ok", started_at=r.last_run_at))
     await seeded.commit()
     assert "daily_brief" not in await tick(datetime(2026, 11, 6, 1, 59, tzinfo=UTC))  # 07:29 IST
     assert (await seeded.execute(select(func.count()).select_from(Brief))).scalar_one() == 0
@@ -224,3 +236,11 @@ async def test_watches_api_and_onboarding(client: httpx.AsyncClient) -> None:
     assert (await client.get("/me")).json()["onboarded"] is True
     routines = {x["name"]: x for x in (await client.get("/routines")).json()}
     assert routines["daily_brief"]["cron"] == "45 7 * * 1-5"
+
+
+async def test_failed_processing_gives_an_honest_degraded_brief_not_a_quiet_day(seeded: AsyncSession) -> None:
+    # 27 Nov: Claude timed out, scoring failed, and an empty brief claimed "Quiet day" with degraded=false.
+    b = await assemble(seeded, NOW + timedelta(hours=1), "daily", {"pipeline_failed": True})
+    assert b.degraded and b.content["degraded"]
+    if not b.content["stories"]:
+        assert "couldn't be processed" in b.content["quiet"]["message"]
