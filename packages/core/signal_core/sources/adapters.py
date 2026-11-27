@@ -8,11 +8,13 @@ import contextlib
 import email
 import email.policy
 import imaplib
+import json
 import re
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from typing import Any
-from urllib.parse import urlsplit
+from urllib.parse import unquote, urlsplit
 
 import feedparser
 import lxml.html
@@ -362,27 +364,48 @@ async def x_lists(spec: SourceSpec, http: PoliteClient) -> FetchResult:
     return FetchResult(out)
 
 
-def _imap_fetch(url: str, limit: int = 50) -> list[RawEntry]:
+IMAP_LOOKBACK_DAYS = 7
+# Mailboxes SIGNAL refuses to open: newsletters must arrive in their own label so personal mail is never read.
+_PERSONAL_BOXES = ("INBOX", "[GMAIL]", "[GOOGLE MAIL]", "SENT", "DRAFTS", "ARCHIVE", "ALL MAIL")
+
+
+def imap_mailbox(url: str) -> str:
+    """The one mailbox (Gmail label) SIGNAL may read. It must be named explicitly and never be the inbox or a
+    system folder: a Gmail filter puts newsletters under that label, and nothing else is ever opened."""
+    box = unquote(urlsplit(url).path or "").strip("/")
+    if not box or box.upper().startswith(_PERSONAL_BOXES):
+        raise AdapterNotConfigured(
+            "SIGNAL_IMAP_URL must name a newsletter-only label, e.g. imaps://you%40gmail.com:app-password@"
+            "imap.gmail.com/SIGNAL (the inbox and system folders are never read)"
+        )
+    return box
+
+
+def _imap_fetch(url: str, limit: int = 50, now: datetime | None = None) -> list[RawEntry]:
     u = urlsplit(url)
-    box = (u.path or "/INBOX").lstrip("/") or "INBOX"
+    box = imap_mailbox(url)
     conn = (
         imaplib.IMAP4_SSL(u.hostname or "", u.port or 993)
         if u.scheme == "imaps"
         else imaplib.IMAP4(u.hostname or "", u.port or 143)
     )
     try:
-        conn.login(u.username or "", u.password or "")
-        conn.select(box)
-        _, data = conn.search(None, "UNSEEN")
+        conn.login(unquote(u.username or ""), unquote(u.password or ""))
+        # Read-only (EXAMINE): SIGNAL never marks, moves or deletes anything in the mailbox.
+        typ, _ = conn.select('"' + box.replace('"', "") + '"', readonly=True)
+        if typ != "OK":
+            raise AdapterNotConfigured(f"mailbox '{box}' not found: create the Gmail label and filter first")
+        since = ((now or datetime.now(UTC)) - timedelta(days=IMAP_LOOKBACK_DAYS)).strftime("%d-%b-%Y")
+        _, data = conn.search(None, "SINCE", since)
         out: list[RawEntry] = []
-        for num in (data[0].split() if data and data[0] else [])[:limit]:
-            _, msg_data = conn.fetch(num, "(RFC822)")
+        for num in (data[0].split() if data and data[0] else [])[-limit:]:
+            _, msg_data = conn.fetch(num, "(BODY.PEEK[])")
             raw = msg_data[0][1] if msg_data and isinstance(msg_data[0], tuple) else b""
             msg = email.message_from_bytes(raw, policy=email.policy.default)
             body = msg.get_body(preferencelist=("html", "plain"))
             content = body.get_content() if body else ""
             date = parsedate_to_datetime(msg["date"]) if msg["date"] else None
-            mid = (msg["message-id"] or f"imap:{num.decode()}").strip("<>")
+            mid = (msg["message-id"] or f"imap:{num.decode()}").strip().strip("<>")
             out.append(
                 RawEntry(
                     external_id=f"email:{mid}",
@@ -404,8 +427,104 @@ def _imap_fetch(url: str, limit: int = 50) -> list[RawEntry]:
 async def email_in(spec: SourceSpec, http: PoliteClient) -> FetchResult:
     url = get_settings().imap_url
     if not url:
-        raise AdapterNotConfigured("email_in needs SIGNAL_IMAP_URL (imaps://user:pass@host/INBOX)")
+        raise AdapterNotConfigured("email_in needs SIGNAL_IMAP_URL (imaps://user:app-password@host/LABEL)")
     return FetchResult(await asyncio.to_thread(_imap_fetch, url))
+
+
+# ---------- social inbox (X / Instagram via OpenCLI on the host, ADR-032) ----------
+SOCIAL_PLATFORMS = ("x", "instagram")
+
+
+def _pick(row: dict[str, Any], *keys: str) -> Any:
+    for k in keys:
+        v = row.get(k)
+        if v not in (None, "", [], {}):
+            return v
+    return None
+
+
+def _name(v: Any) -> str:
+    if isinstance(v, dict):
+        v = _pick(v, "screen_name", "username", "handle", "name")
+    return str(v or "").lstrip("@").strip()
+
+
+def _when(v: Any) -> datetime | None:
+    if isinstance(v, (int, float)):
+        return datetime.fromtimestamp(v / 1000 if v > 1e12 else v, UTC)
+    if not isinstance(v, str) or not v.strip():
+        return None
+    with contextlib.suppress(ValueError, TypeError):
+        return parsedate_to_datetime(v)  # X's "Wed Nov 26 10:00:00 +0000 2026"
+    return _iso(v)
+
+
+def social_entry(platform: str, row: dict[str, Any]) -> RawEntry | None:
+    """One OpenCLI row -> RawEntry. Field names vary between OpenCLI versions, so several are tried; rows without
+    text or an id, and promoted posts, are dropped."""
+    if row.get("promoted") or row.get("is_ad") or row.get("ad"):
+        return None
+    text = str(_pick(row, "text", "full_text", "content", "caption", "title", "description") or "").strip()
+    author = _name(_pick(row, "author", "screen_name", "username", "user", "owner", "handle"))
+    url = str(_pick(row, "url", "link", "permalink") or "")
+    if platform == "x":
+        pid = (
+            str(_pick(row, "id", "tweet_id", "rest_id", "id_str") or "") or url.rstrip("/").rsplit("/", 1)[-1]
+        )
+        if not url and pid:
+            url = f"https://x.com/{author or 'i/web'}/status/{pid}"
+    else:
+        pid = str(_pick(row, "shortcode", "code", "id", "pk") or "")
+        if not url and pid:
+            url = f"https://www.instagram.com/p/{pid}/"
+    if not text or not pid or not url.startswith(("http://", "https://")):
+        return None
+    links = [str(x) for x in (row.get("urls") or row.get("links") or []) if isinstance(x, str)]
+    summary = text + ("\n\nLinks: " + " ".join(links) if links else "")
+    meta: dict[str, Any] = {
+        k: row[k] for k in ("likes", "retweets", "replies", "views", "comments", "bookmarks") if k in row
+    }
+    first = text.splitlines()[0]
+    return RawEntry(
+        external_id=f"{platform}:{pid}",
+        url=url,
+        title=(f"@{author}: " if author else "") + (first[:117] + "…" if len(first) > 118 else first),
+        published_at=_when(_pick(row, "created_at", "time", "date", "timestamp", "taken_at")),
+        author=author or None,
+        summary=summary,
+        content_type_hint="post",
+        signal_meta={"platform": platform, **meta},
+    )
+
+
+def read_social_inbox(platform: str, root: Path) -> list[RawEntry]:
+    """Every drop file the host collector wrote for this platform. Re-reading is harmless (items dedupe on
+    external_id); the collector prunes old drops."""
+    out: dict[str, RawEntry] = {}
+    for f in sorted((root / platform).glob("*.json")):
+        try:
+            doc = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        rows = doc.get("rows", []) if isinstance(doc, dict) else doc
+        for row in rows if isinstance(rows, list) else []:
+            e = social_entry(platform, row) if isinstance(row, dict) else None
+            if e:
+                out[e.external_id] = e
+    return list(out.values())
+
+
+@adapter("social_inbox")
+async def social_inbox(spec: SourceSpec, http: PoliteClient) -> FetchResult:
+    platform = str(spec.params.get("platform", ""))
+    if platform not in SOCIAL_PLATFORMS:
+        raise AdapterNotConfigured(f"social_inbox needs platform: one of {', '.join(SOCIAL_PLATFORMS)}")
+    root = get_settings().data_dir / "inbox" / "social"
+    if not (root / platform).is_dir():
+        raise AdapterNotConfigured(
+            f"no {platform} drops yet: run scripts/social_collect.py on Windows (ADR-032)"
+        )
+    return FetchResult(await asyncio.to_thread(read_social_inbox, platform, root))
 
 
 @adapter("capture", "jobs")

@@ -82,6 +82,7 @@ SourceType = Literal[
     "x",
     "capture",
     "jobs",
+    "social_inbox",
 ]
 
 
