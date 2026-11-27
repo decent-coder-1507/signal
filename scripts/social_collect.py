@@ -144,11 +144,13 @@ def install() -> None:
     exe = pyw if pyw.exists() else py
     script = Path(__file__).resolve()
     ps = f"""
+$ErrorActionPreference = 'Stop'
 $a = New-ScheduledTaskAction -Execute '{exe}' -Argument '"{script}"' -WorkingDirectory '{ROOT}'
-$t1 = New-ScheduledTaskTrigger -AtLogOn
+$t1 = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
 $t2 = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Hours {every})
 $s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 30) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
-Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t1,$t2 -Settings $s -Description 'SIGNAL: read X/Instagram via OpenCLI into data/inbox/social (ADR-032)' -Force | Out-Null
+Register-ScheduledTask -TaskName '{TASK}' -Action $a -Trigger $t1,$t2 -Principal $p -Settings $s -Description 'SIGNAL: read X/Instagram via OpenCLI into data/inbox/social (ADR-032)' -Force | Out-Null
 'registered {TASK}: every {every} h and at logon'
 """
     subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
