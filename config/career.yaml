@@ -1,0 +1,16 @@
+# Career layer (GOALS step 5): what employers hiring for your next role actually ask for, monthly.
+# Source: the Hacker News "Who is hiring?" thread (real postings, free, via HN's official Algolia search API).
+target_roles:            # the next role(s) you're growing toward; used to pick and read postings
+  - Senior AI Engineer
+  - Staff Software Engineer (AI / LLM)
+  - Founding AI Engineer
+  - AI Architect
+source:
+  thread_search: "https://hn.algolia.com/api/v1/search_by_date?tags=story,author_whoishiring&hitsPerPage=10"
+  item: "https://hn.algolia.com/api/v1/items/{id}"
+  title_contains: "Who is hiring"
+match_any: [AI, LLM, ML, machine learning, agent, agentic, GenAI, RAG, inference, LLMs]
+role_words: [engineer, developer, architect]
+seniority_words: [senior, staff, lead, principal, founding, architect]
+max_postings: 80         # postings sent to Claude per month (one call)
+posting_chars: 700       # per posting

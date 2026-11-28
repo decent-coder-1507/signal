@@ -352,6 +352,23 @@ class SkillsCfg(Strict):
     domains: list[SkillNode]
 
 
+# ---------- career.yaml (GOALS step 5) ----------
+class CareerSourceCfg(Strict):
+    thread_search: str
+    item: str
+    title_contains: str = "Who is hiring"
+
+
+class CareerCfg(Strict):
+    target_roles: list[str] = Field(min_length=1)
+    source: CareerSourceCfg
+    match_any: list[str] = Field(min_length=1)
+    role_words: list[str] = ["engineer"]
+    seniority_words: list[str] = []
+    max_postings: int = Field(80, ge=5, le=200)
+    posting_chars: int = Field(700, ge=200, le=3000)
+
+
 class AppConfig(BaseModel):
     profile: ProfileCfg
     sources: SourcesCfg
@@ -361,3 +378,4 @@ class AppConfig(BaseModel):
     platforms: PlatformsCfg
     budget: BudgetCfg
     skills: SkillsCfg
+    career: CareerCfg

@@ -119,6 +119,14 @@ async def explainer(body: ExplainerIn, _: CurrentUser, db: DB) -> dict[str, Any]
     }
 
 
+@router.get("/gym/career")
+async def career_view(_: CurrentUser, db: DB) -> dict[str, Any] | None:
+    """Your next role: in-demand skills from real postings vs your levels (GOALS step 5); null before the first map."""
+    from signal_core.gym import career
+
+    return await career.view(db)
+
+
 @router.get("/cards/due")
 async def due(_: CurrentUser, db: DB, limit: int = 50) -> list[dict[str, Any]]:
     return [card_out(c) for c in await gym.due_cards(db, datetime.now(UTC), limit)]

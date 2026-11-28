@@ -940,6 +940,30 @@ def learn_next(inputs: dict[str, Any]) -> dict[str, Any]:
     return {"items": items, "ignore": ["Framework-of-the-week releases", "Leaderboard drama"]}
 
 
+@mock_generator("career_map")
+def career_map(inputs: dict[str, Any]) -> dict[str, Any]:
+    """Counts each listed skill's words in the postings; the quote is the first posting sentence that mentions it."""
+    posts = inputs["postings"]
+    tracked = []
+    for name in inputs["skills"]:
+        words = [w for w in re.findall(r"[a-z]{4,}", name.lower())]
+        hits = [p for p in posts if words and any(w in p["text"].lower() for w in words)]
+        if not hits:
+            continue
+        sent = next(
+            (s for s in sents(hits[0]["text"]) if any(w in s.lower() for w in words)), hits[0]["text"][:80]
+        )
+        tracked.append(
+            {
+                "skill": name,
+                "share": round(len(hits) / len(posts), 2),
+                "evidence": [{"posting_id": hits[0]["id"], "quote": sent}],
+            }
+        )
+    tracked.sort(key=lambda d: -d["share"])
+    return {"tracked": tracked[:20], "new_skills": [], "market_note": f"{len(posts)} postings read."}
+
+
 @mock_generator("story_cards")
 def story_cards(inputs: dict[str, Any]) -> dict[str, Any]:
     cards = []

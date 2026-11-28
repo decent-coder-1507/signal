@@ -12,6 +12,7 @@ from pydantic import BaseModel, ValidationError
 from signal_core.config.schemas import (
     AppConfig,
     BudgetCfg,
+    CareerCfg,
     PlatformsCfg,
     ProfileCfg,
     RoutinesCfg,
@@ -30,6 +31,7 @@ FILES: dict[str, type[BaseModel]] = {
     "platforms": PlatformsCfg,
     "budget": BudgetCfg,
     "skills": SkillsCfg,
+    "career": CareerCfg,
 }
 
 

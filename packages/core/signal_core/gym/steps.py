@@ -40,6 +40,20 @@ async def step_brief_cards(ctx: StepContext) -> dict[str, Any]:
         return {"cards": 0, "skipped": str(e)[:200]}
 
 
+@step("career_map")
+async def step_career_map(ctx: StepContext) -> dict[str, Any]:
+    """Monthly: next-role skills from real job postings (GOALS step 5). Never fails the monthly review."""
+    from signal_core.gym import career
+    from signal_core.llm.provider import BudgetExceeded, LLMError
+
+    try:
+        return await career.build(ctx.session, ctx.now, run_id=ctx.run.id)
+    except (LLMError, BudgetExceeded) as e:
+        return {"skipped": str(e)[:200]}
+    except Exception as e:  # network: the HN API being down must not degrade the review
+        return {"skipped": f"{e.__class__.__name__}: {e}"[:200]}
+
+
 @step("cards_due_check")
 async def step_cards_due(ctx: StepContext) -> dict[str, Any]:
     return {"due": len(await gym.due_cards(ctx.session, ctx.now))}

@@ -434,7 +434,26 @@ class StoryCardsOut(Out):
     cards: list[StoryCard] = Field(default=[], max_length=7)
 
 
-register(LearnNextOut, ExplainerOut, MoatRadarOut, StoryCardsOut)
+class PostingQuote(Out):
+    posting_id: str
+    quote: str = Field(description="verbatim words from that posting")
+
+
+class SkillDemand(Out):
+    skill: str = Field(description="exact name from the skill list, or a new skill's short name")
+    share: float = Field(ge=0, le=1, description="fraction of the postings that ask for it")
+    evidence: list[PostingQuote] = Field(default=[], max_length=3)
+
+
+class CareerMapOut(Out):
+    """career_map: what the postings for the next role ask for (GOALS step 5)."""
+
+    tracked: list[SkillDemand] = Field(default=[], max_length=20)
+    new_skills: list[SkillDemand] = Field(default=[], max_length=8)
+    market_note: str = Field(description="3-5 sentences on what's in demand now, only from the postings")
+
+
+register(LearnNextOut, ExplainerOut, MoatRadarOut, StoryCardsOut, CareerMapOut)
 
 
 class ReviewSummaryOut(Out):
