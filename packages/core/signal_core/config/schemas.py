@@ -57,6 +57,10 @@ class BriefCfg(Strict):
     max_stories: int = Field(7, ge=1, le=15)
     quick_hits: int = Field(8, ge=0, le=20)
     min_score: float = Field(0.55, ge=0, le=1)
+    # A thin day still gets a full brief: below min_stories, the best near-misses (within near_miss_margin of the
+    # bar) fill it. They are labelled so you know they're just under the bar.
+    min_stories: int = Field(5, ge=0, le=15)
+    near_miss_margin: float = Field(0.10, ge=0, le=0.5)
     catchup_after_days: int = 2
     catchup_max_stories: int = 10
 

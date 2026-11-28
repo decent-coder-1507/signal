@@ -244,3 +244,14 @@ async def test_failed_processing_gives_an_honest_degraded_brief_not_a_quiet_day(
     assert b.degraded and b.content["degraded"]
     if not b.content["stories"]:
         assert "couldn't be processed" in b.content["quiet"]["message"]
+
+
+async def test_a_thin_day_is_filled_with_labelled_near_misses(seeded: AsyncSession) -> None:
+    # 28 Nov: only 4 stories cleared 0.55 while 24 sat at 0.45-0.54; the brief must still have 5.
+    await prepare(seeded)
+    for s in (await seeded.execute(select(Story))).scalars():
+        s.final_score = min(s.final_score, 0.52)  # nothing clears the bar today
+    await seeded.flush()
+    b = await assemble(seeded, NOW + timedelta(hours=1))
+    stories = b.content["stories"]
+    assert len(stories) >= 5 and all(s["near_miss"] for s in stories)

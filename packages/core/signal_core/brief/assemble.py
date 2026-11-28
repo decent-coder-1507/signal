@@ -156,18 +156,28 @@ async def assemble(
         return bool(s.last_shown_at and s.material_update_at and s.material_update_at > s.last_shown_at)
 
     types = await story_types(session, [s.id for s in pool])
-    eligible = [
-        s
-        for s in pool
-        if s.final_score >= min_score
-        and (not s.last_shown_at or is_update(s))
-        and types.get(s.id) != "hype"  # engagement bait never takes a brief slot (ADR-034)
-    ]
+
+    def fresh(s: Story) -> bool:
+        return (not s.last_shown_at or is_update(s)) and types.get(s.id) != "hype"  # bait never takes a slot
+
+    eligible = [s for s in pool if s.final_score >= min_score and fresh(s)]
+    near_miss: set[uuid.UUID] = set()
+    want = min(cfg.profile.brief.min_stories, max_stories)
+    if len(eligible) < want:
+        # Thin day: the best near-misses fill the brief (a 0.54 story is as good as a 0.55 one).
+        floor = min_score - cfg.profile.brief.near_miss_margin
+        extra = [s for s in pool if floor <= s.final_score < min_score and fresh(s)]
+        near_miss = {s.id for s in extra}
+        eligible += extra
     from signal_core.radar.cluster import cfg_now
 
     # Never two stories about one thing: anything as similar as the clustering merge threshold is a duplicate.
     ranked = mmr(eligible, len(eligible), cfg.scoring.mmr_lambda, cfg_now().merge_threshold)
-    top = pick_mixed(ranked, max_stories, types)
+    above = [s for s in ranked if s.id not in near_miss]
+    below = [s for s in ranked if s.id in near_miss]
+    top = pick_mixed(above, max_stories, types)
+    if len(top) < want:
+        top += pick_mixed(below, want - len(top), types)
     exploration: Story | None = None
     if cfg.scoring.exploration_slot and len(top) >= 5:
         # 10% "outside your usual" slot (filter-bubble guard, §20.1): best story on a topic not already covered.
@@ -200,7 +210,13 @@ async def assemble(
         if ins is None:
             ins = await degraded_insight(session, s)
         degraded = degraded or bool(ins.degraded)
-        cards.append({**_card(s, ins, is_update(s), s is exploration), "post_type": types.get(s.id, "other")})
+        cards.append(
+            {
+                **_card(s, ins, is_update(s), s is exploration),
+                "post_type": types.get(s.id, "other"),
+                "near_miss": s.id in near_miss,
+            }
+        )
 
     rest = [s for s in pool if s not in top and not s.last_shown_at and types.get(s.id) != "hype"][
         : cfg.profile.brief.quick_hits

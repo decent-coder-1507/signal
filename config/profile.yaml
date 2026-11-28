@@ -33,5 +33,7 @@ brief:
   max_stories: 7
   quick_hits: 8
   min_score: 0.55
+  min_stories: 5          # a thin day is filled with the best near-misses
+  near_miss_margin: 0.10  # ...scoring within 0.10 of the bar
   catchup_after_days: 2
   catchup_max_stories: 10
