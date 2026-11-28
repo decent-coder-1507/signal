@@ -511,6 +511,11 @@ class Idea(Row):
     prior_art: Mapped[Any] = mapped_column(J, default=list)
     status: Mapped[str] = mapped_column(String(16), default="spark")
     kill_reason: Mapped[str | None] = mapped_column(Text)
+    # Two-week POC sprint (GOALS step 4)
+    sprint_started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    sprint_ends_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    shipped_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    repo_url: Mapped[str | None] = mapped_column(Text)
     origin: Mapped[str] = mapped_column(String(16), default="spark")  # spark|manual
     prompt_version: Mapped[str] = mapped_column(String(32), default="")
     model: Mapped[str] = mapped_column(String(64), default="")

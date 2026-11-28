@@ -211,3 +211,83 @@ async def build_from_story(sid: uuid.UUID, _: CurrentUser, db: DB) -> list[dict[
 @router.post("/lab/sparks/detect")
 async def detect(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
     return [idea_out(i) for i in await lab.detect_sparks(db, datetime.now(UTC))]
+
+
+# ---------------- POC sprints (GOALS step 4) ----------------
+class SprintStart(BaseModel):
+    idea_id: uuid.UUID
+
+
+class SprintText(BaseModel):
+    text: str = ""
+
+
+@router.get("/lab/sprint")
+async def sprint_state(_: CurrentUser, db: DB) -> dict[str, Any]:
+    from signal_core.lab import sprint
+
+    return await sprint.state(db, datetime.now(UTC))
+
+
+async def _sprint_call(db: DB, fn: Any, *args: Any) -> dict[str, Any]:
+    from signal_core.lab import sprint
+
+    try:
+        await fn(db, *args, datetime.now(UTC))
+    except LookupError as e:
+        raise HTTPException(404, str(e)) from e
+    except ValueError as e:
+        raise HTTPException(422, str(e)) from e
+    return await sprint.state(db, datetime.now(UTC))
+
+
+@router.post("/lab/sprint/start")
+async def sprint_start(body: SprintStart, _: CurrentUser, db: DB) -> dict[str, Any]:
+    from signal_core.jobs import enqueue
+    from signal_core.lab import sprint
+
+    out = await _sprint_call(db, sprint.start, body.idea_id)
+    await db.commit()  # the worker must see the started sprint
+    await enqueue("sprint_brief", key=f"{body.idea_id}:brief", idea_id=str(body.idea_id))
+    return out
+
+
+@router.post("/lab/sprint/skip")
+async def sprint_skip(body: SprintStart, _: CurrentUser, db: DB) -> dict[str, Any]:
+    from signal_core.lab import sprint
+
+    return await _sprint_call(db, sprint.skip, body.idea_id)
+
+
+@router.post("/lab/sprint/log")
+async def sprint_log(body: SprintText, _: CurrentUser, db: DB) -> dict[str, Any]:
+    from signal_core.lab import sprint
+
+    return await _sprint_call(db, sprint.log, body.text)
+
+
+@router.post("/lab/sprint/extend")
+async def sprint_extend(_: CurrentUser, db: DB) -> dict[str, Any]:
+    from signal_core.lab import sprint
+
+    return await _sprint_call(db, sprint.extend)
+
+
+@router.post("/lab/sprint/drop")
+async def sprint_drop(body: SprintText, _: CurrentUser, db: DB) -> dict[str, Any]:
+    from signal_core.lab import sprint
+
+    return await _sprint_call(db, sprint.drop, body.text)
+
+
+@router.post("/lab/sprint/ship")
+async def sprint_ship(body: SprintText, _: CurrentUser, db: DB) -> dict[str, Any]:
+    from signal_core.jobs import enqueue
+    from signal_core.lab import sprint
+
+    cur = await sprint.active(db)
+    out = await _sprint_call(db, sprint.ship, body.text)
+    if cur is not None:
+        await db.commit()
+        await enqueue("ship_post", key=f"{cur.id}:ship", idea_id=str(cur.id))
+    return out

@@ -40,6 +40,7 @@ def load_job_modules() -> None:
     for mod in (
         "signal_core.radar.jobs",
         "signal_core.routines.engine",
+        "signal_core.lab.sprint",
     ):
         try:
             importlib.import_module(mod)
