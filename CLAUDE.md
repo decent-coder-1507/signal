@@ -1,6 +1,6 @@
 # SIGNAL — working rules for Claude Code
 
-Personal tech-intelligence app (RADAR · STUDIO · LAB · GYM) for Srijoy Paul. Full spec: `docs/SPEC.md` (verbatim copy of the v1.0 PDF). Progress: `docs/PROGRESS.md`. Decisions: `docs/DECISIONS.md`. Ops: `docs/RUNBOOK.md`.
+Personal tech-intelligence app (RADAR · STUDIO · LAB · GYM) for Srijoy Paul. **Goals and targets: `docs/GOALS.md` — every change is judged by whether it moves them.** Full spec: `docs/SPEC.md` (verbatim copy of the v1.0 PDF). Progress: `docs/PROGRESS.md`. Decisions: `docs/DECISIONS.md`. Ops: `docs/RUNBOOK.md`.
 
 ## Non-negotiable rules
 1. **No LLM API keys anywhere.** All AI goes through the **Claude Runner** (`signal_core.llm.runner`), which shells out to the local Claude Code CLI headless (`claude -p --output-format json --json-schema …`) under the user's own subscription login. Never use `--bare` (it forces API-key auth). Never add `anthropic`/`openai` SDK keys to `.env`. SIGNAL's own data is exposed to Claude through the SIGNAL MCP server (`signal_core.mcp`). See ADR-001.
