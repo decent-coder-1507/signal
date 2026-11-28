@@ -199,6 +199,9 @@ class ScoringCfg(Strict):
         str, float
     ] = {}  # hybrid scores live on another scale than the legacy ones
     prefilter_hybrid: PrefilterHybridCfg | None = None
+    # Per source type, per embedder: X posts are short, so they score lower on similarity even when on-topic; X's own
+    # follows / For You are already personalised, so they get a gentler bar (Claude still judges what passes).
+    prefilter_min_by_source: dict[str, dict[str, float]] = {}
     ask: AskCfg = AskCfg()
     momentum_window_hours: int = 24
     dedupe: DedupeCfg = DedupeCfg()
@@ -228,7 +231,10 @@ class ScoringCfg(Strict):
             {**self.weights.model_dump(), **self.weight_overrides.get(embedder, {})}
         )
 
-    def prefilter_min_for(self, embedder: str) -> float:
+    def prefilter_min_for(self, embedder: str, source_type: str | None = None) -> float:
+        per_type = self.prefilter_min_by_source.get(embedder, {})
+        if source_type and source_type in per_type:
+            return per_type[source_type]
         return self.prefilter_min_by_embedder.get(embedder, self.prefilter_min)
 
     def relevance_scale(self, embedder: str) -> tuple[float, float]:

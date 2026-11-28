@@ -317,6 +317,7 @@ async def screen_new_items(session: AsyncSession, now: datetime) -> ScreenStats:
     profile, blocked_kw, blocked_ent = await load_profile(session)
     embedder = get_embedder().name
     pf_min = cfg.prefilter_min_for(embedder)
+    src_types = {s.id: s.type for s in (await session.execute(select(Source))).scalars()}
     index = await SimhashIndex.load(session, now - timedelta(hours=cfg.dedupe.window_hours))
     for i in pending:
         st.screened += 1
@@ -355,7 +356,8 @@ async def screen_new_items(session: AsyncSession, now: datetime) -> ScreenStats:
                 **(i.signal_meta or {}),
                 "prefilter": {"best": pf.best_label, "ring": pf.ring, "keywords": pf.keyword_hits[:8]},
             }
-            if pf.blocked or pf.score < pf_min:
+            floor = cfg.prefilter_min_for(embedder, src_types.get(i.source_id)) if i.source_id else pf_min
+            if pf.blocked or pf.score < floor:
                 i.status = "prefiltered_out"
                 st.prefiltered_out += 1
             else:

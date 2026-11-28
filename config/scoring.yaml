@@ -10,6 +10,7 @@ prefilter_min: 0.25
 # Chosen on the real-data benchmark (fixtures/bench): AUC 0.81 vs 0.76 keywords-only; at 0.55 the estimated corpus
 # recall of relevant items is 0.82 (deployed: 0.22) at a 48% pass rate. Embedders without a scale keep the legacy score.
 prefilter_min_by_embedder: {fastembed: 0.55}
+prefilter_min_by_source: {fastembed: {social_inbox: 0.45}}   # X posts: short text scores lower; follows/For You are pre-personalised
 prefilter_hybrid: {embedding_weight: 0.6, cosine_scale: {fastembed: [0.60, 0.80]}, centroid_min_items: 20, centroid_days: 180}
 dedupe: {simhash_max_distance: 3, embedding_cosine: 0.95, window_hours: 72}
 cluster: {join_threshold: 0.82, merge_threshold: 0.88, window_days: 7, min_entity_overlap: 1}

@@ -98,3 +98,12 @@ def test_daily_cap_override_applies_on_its_date_only() -> None:
     b = get_config().budget.model_copy(update={"daily_cap_overrides": {"2026-11-28": 1000}})
     assert b.daily_cap(date(2026, 11, 28)) == 1000
     assert b.daily_cap(date(2026, 11, 29)) == b.max_calls_per_day == 600
+
+
+def test_x_posts_get_a_gentler_relevance_bar_than_articles() -> None:
+    from signal_core.config import get_config
+
+    sc = get_config().scoring
+    assert sc.prefilter_min_for("fastembed", "social_inbox") == 0.45
+    assert sc.prefilter_min_for("fastembed", "rss") == sc.prefilter_min_for("fastembed") == 0.55
+    assert sc.prefilter_min_for("mock", "social_inbox") == sc.prefilter_min_for("mock")  # tests keep their scale
