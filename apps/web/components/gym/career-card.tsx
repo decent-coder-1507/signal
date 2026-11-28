@@ -20,7 +20,7 @@ type CareerMap = {
 
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
-/** GOALS step 5: what employers hiring for your next role ask for, vs your levels. Updated monthly by itself. */
+/** GOALS step 5: what employers hiring for your next role ask for, vs your levels. Awareness only; updated monthly. */
 export function CareerCard() {
   const q = useQuery({ queryKey: ["gym", "career"], queryFn: () => get<CareerMap | null>("/gym/career") });
   const c = q.data;
@@ -33,7 +33,7 @@ export function CareerCard() {
         </p>
         <p className="mt-1 text-sm text-muted">
           From {c.postings} real AI engineering postings ({c.thread || "Hacker News: Who is hiring?"}), updated{" "}
-          {fmtDateTime(c.built_at)}. Gym now prioritises these.
+          {fmtDateTime(c.built_at)}. For awareness only; it doesn't steer what SIGNAL shows or teaches you.
         </p>
       </div>
       {c.market_note && <p className="text-sm leading-relaxed">{c.market_note}</p>}

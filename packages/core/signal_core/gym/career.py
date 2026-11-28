@@ -2,8 +2,9 @@
 
 Monthly: read the Hacker News "Who is hiring?" thread (real postings), keep AI/LLM engineering roles, and ask Claude
 once which skills they require and how often, mapped onto the Gym skill tree. Every skill must be backed by a verbatim
-quote from a posting (never-invent rule); ungrounded ones are dropped. The result is stored as a snapshot, shown in
-Gym ("Your next role"), and weighs Gym's learn-next priorities by real hiring demand.
+quote from a posting (never-invent rule); ungrounded ones are dropped. The result is stored as a snapshot and shown in
+Gym ("Your next role") for awareness ONLY: it never steers Gym, the brief or anything else. SIGNAL is for exploring
+broadly, not for narrowing into interview prep; focused learning happens in a separate app.
 """
 
 from __future__ import annotations
@@ -120,12 +121,6 @@ async def build(
     }
     await set_setting(session, SNAPSHOT_KEY, snap)
     return {"postings": len(postings), "tracked": len(tracked), "new_skills": len(new)}
-
-
-async def demand(session: AsyncSession) -> dict[str, float]:
-    """Skill name → share of next-role postings asking for it (empty until the first map)."""
-    snap = await get_setting(session, SNAPSHOT_KEY, None) or {}
-    return {d["skill"]: float(d["share"]) for d in snap.get("tracked", [])}
 
 
 async def view(session: AsyncSession) -> dict[str, Any] | None:

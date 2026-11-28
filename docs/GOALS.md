@@ -6,6 +6,11 @@ career output — stay sharp in 10–15 minutes a day, publish twice a week, shi
 skill gaps a month. All four outcomes are balanced. The core comes first: the quality of what it reads and ranks, and
 the pull from reading to doing. No scoreboards or gamification.
 
+## Design rule: broad, not narrow
+SIGNAL is for exploring and knowing the field broadly, for the career in the long run. It is not interview prep and
+never narrows what he sees or learns toward a target list; focused learning and doing happen in a separate app.
+Career data (e.g. what job postings ask for) is shown for awareness only and never steers ranking, cards or Gym.
+
 ## Design rule: no hassle
 A short learning curve is fine; after that, SIGNAL must fit into daily life without effort. Work comes to him (a
 ready brief, ready cards, a ready post), never the other way round: no extra steps to start things, no settings to
@@ -35,6 +40,7 @@ Diagnosis: a strong input machine with no pull from reading to doing, and no mea
 3. **Publishing pipeline.** Tuesday and Friday mornings SIGNAL prepares a LinkedIn post from the best recent brief
    story (angles, writing, fact-check done in the background); it appears on Today: read, tweak, post. Done.
 4. **POC cadence.** Two-week sprint per idea: pick → plan → build log → ship (repo + post).
-5. **Career layer.** Next-role skill gaps (from real job posts) vs Gym levels; a monthly market-moves note.
+5. **Career layer (awareness only).** Monthly: what real job posts for the next role ask for vs Gym levels, plus a
+   market note. Shown in Gym; never steers anything.
 
 Every change is judged by whether it moves the targets above.

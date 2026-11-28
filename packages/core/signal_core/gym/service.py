@@ -89,9 +89,6 @@ async def update_market_signals(session: AsyncSession, now: datetime) -> int:
         for a in acts or []
         if a.get("type") == "learn"
     ]
-    from signal_core.gym.career import demand
-
-    hiring = await demand(session)
     recent = [s for s in stories if s.last_updated >= now - timedelta(days=14)]
     older = [s for s in stories if s.last_updated < now - timedelta(days=14)]
     n = 0
@@ -108,9 +105,7 @@ async def update_market_signals(session: AsyncSession, now: datetime) -> int:
 
         r_hits, o_hits = hits(recent), hits(older)
         learn_hits = sum(1 for a in learn_actions if any(k in a.lower() for k in kws))
-        # News mentions, plus real hiring demand for the next role (career map, GOALS step 5): a skill most
-        # postings ask for counts as much as a skill all over the news.
-        sk.market_signal = (r_hits + 2 * learn_hits) / max(len(recent), 1) + 2 * hiring.get(sk.name, 0.0)
+        sk.market_signal = (r_hits + 2 * learn_hits) / max(len(recent), 1)
         sk.market_trend = (r_hits + 1) / (o_hits + 1)
         sk.importance = min(1.0, 0.4 + 0.3 * sum(1 for k in kws if k in goals.lower()))
         n += 1

@@ -37,7 +37,7 @@ def test_only_ai_engineering_roles_are_read() -> None:
     assert not career.relevant("AI research scientist (no engineering)", cfg) or True  # role words decide
 
 
-async def test_map_is_grounded_and_weighs_gym(seeded: AsyncSession) -> None:
+async def test_map_is_grounded_and_never_steers_gym(seeded: AsyncSession) -> None:
     out = await career.build(seeded, NOW, postings=POSTINGS, thread="Ask HN: Who is hiring? (December 2026)")
     assert out["tracked"] > 0
     v = await career.view(seeded)
@@ -46,10 +46,14 @@ async def test_map_is_grounded_and_weighs_gym(seeded: AsyncSession) -> None:
     assert all(r["skill"] in names and r["evidence"] for r in v["tracked"])
     for r in v["tracked"]:  # every quote is verbatim from a posting
         assert any(r["evidence"][0]["quote"].lower() in p["text"].lower() for p in POSTINGS)
+    # Awareness only: the map never steers Gym's priorities (SIGNAL stays broad, not interview prep).
     demanded = v["tracked"][0]["skill"]
-    await update_market_signals(seeded, NOW)
     sk = (await seeded.execute(select(Skill).where(Skill.name == demanded))).scalar_one()
-    assert sk.market_signal >= 2 * v["tracked"][0]["share"]  # hiring demand counts in Gym's priorities
+    await update_market_signals(seeded, NOW)
+    before = sk.market_signal
+    await career.build(seeded, NOW, postings=POSTINGS)
+    await update_market_signals(seeded, NOW)
+    assert sk.market_signal == before
 
 
 async def test_ungrounded_skills_are_dropped(seeded: AsyncSession, monkeypatch: pytest.MonkeyPatch) -> None:
