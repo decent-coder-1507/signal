@@ -1,6 +1,9 @@
 # X, read through YOUR logged-in Chrome on this laptop by OpenCLI when you press Refresh (ADR-032/033).
-# Your follows, X's For You feed ranked by engagement, and top recent posts on your tech topics. Read-only.
-# SIGNAL's relevance filter drops off-topic posts before any Claude call, so this costs no AI credits.
+# Wide on purpose: your follows, X's For You feed, and top recent posts across tech aligned with your role
+# (AI engineering, LLM systems, agents, developer tools, backend/cloud, AI security) and where it can take you
+# (research, new models, startups, AI careers, India tech). X's operators keep quality up (real engagement,
+# English, no replies/retweets, last 3 days). SIGNAL's relevance filter, built from your profile and goals,
+# then keeps what fits you; off-topic posts are dropped before any Claude call, so a wide net costs no credits.
 chrome_profile: srijoy    # OpenCLI alias of the Chrome profile signed in to X (opencli profile list)
 quiet_hours: [1, 7]       # local (IST) hours with no collection when run without --force (Refresh always forces)
 pause_between_s: 5        # short gap between reads
@@ -8,6 +11,10 @@ keep_days: 3              # drops older than this are pruned
 jobs:
   - {name: following, platform: x, args: [twitter, timeline, --type, following, --limit, "40"]}
   - {name: for-you, platform: x, args: [twitter, timeline, --type, for-you, --limit, "60", --top-by-engagement, "25"]}
-  - {name: s-agents-coding, platform: x, args: [twitter, search, "(\"AI agents\" OR \"coding agent\" OR \"Claude Code\" OR Codex OR Cursor OR MCP) min_faves:200 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
-  - {name: s-llm-infra, platform: x, args: [twitter, search, "(LLM OR \"open weights\" OR evals OR RAG OR inference OR vLLM) min_faves:200 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
-  - {name: s-ai-security, platform: x, args: [twitter, search, "(\"prompt injection\" OR \"AI security\" OR \"agent security\" OR jailbreak) min_faves:50 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "12"]}
+  - {name: s-ai, platform: x, args: [twitter, search, "(AI OR LLM OR GenAI OR \"machine learning\" OR \"deep learning\") min_faves:500 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
+  - {name: s-agents-devtools, platform: x, args: [twitter, search, "(\"AI agents\" OR agentic OR \"coding agent\" OR \"Claude Code\" OR Codex OR Cursor OR MCP OR \"developer tools\" OR devtools) min_faves:150 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
+  - {name: s-models-research, platform: x, args: [twitter, search, "(\"new model\" OR \"open weights\" OR \"open source\" OR paper OR benchmark OR evals OR RAG OR inference) (AI OR LLM OR model) min_faves:300 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
+  - {name: s-engineering-cloud, platform: x, args: [twitter, search, "(\"system design\" OR \"distributed systems\" OR backend OR AWS OR Bedrock OR Kubernetes OR \"platform engineering\" OR Postgres) min_faves:200 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
+  - {name: s-ai-security, platform: x, args: [twitter, search, "(\"prompt injection\" OR \"AI security\" OR \"agent security\" OR jailbreak OR \"supply chain attack\") min_faves:50 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "15"]}
+  - {name: s-startups-careers, platform: x, args: [twitter, search, "(\"AI startup\" OR founders OR YC OR \"AI engineer\" OR \"tech careers\" OR \"engineering leadership\" OR \"staff engineer\") min_faves:300 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "15"]}
+  - {name: s-india-tech, platform: x, args: [twitter, search, "(India OR Bengaluru OR Bangalore) (AI OR startup OR tech OR engineers) min_faves:200 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "12"]}

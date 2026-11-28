@@ -20,7 +20,7 @@ type ActionState = { action: string; running: boolean; last: LastRun | null };
 type SocialStatus = { last: { at: string } | null };
 type Toast = (msg: string, tone?: "good" | "bad") => void;
 
-const X_WAIT_MS = 3 * 60 * 1000; // X is optional: after this, refresh carries on without it
+const X_WAIT_MS = 6 * 60 * 1000; // X is optional: after this, refresh carries on without it (9 reads take ~3-4 min)
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const clickTime = () => new Date(Date.now() - 2000).toISOString();
 
