@@ -109,7 +109,7 @@ def _entities(text: str) -> dict[str, list[str]]:
 ENRICH_TYPE = {
     "paper": "research",
     "release": "release",
-    "repo": "launch",
+    "repo": "tool",
     "launch": "launch",
     "post": "opinion",
     "newsletter": "other",

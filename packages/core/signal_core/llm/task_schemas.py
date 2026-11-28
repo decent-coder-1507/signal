@@ -9,16 +9,24 @@ from pydantic import Field
 from signal_core.llm.schemas import Out, register
 
 # ---------------- P1 enrich_items (§6.4) ----------------
+# The post type (what kind of post, not what it's about): the brief keeps a mix of these (ADR-034).
 EnrichContentType = Literal[
-    "release",
-    "research",
-    "funding",
-    "policy",
-    "opinion",
-    "tutorial",
-    "benchmark",
-    "incident",
-    "launch",
+    "launch",  # a new product, model or feature announced
+    "release",  # a version / changelog of an existing tool
+    "research",  # paper, study, new method
+    "deep_dive",  # explains how something works
+    "tutorial",  # step-by-step how-to
+    "case_study",  # how a team built or ran something; postmortems
+    "benchmark",  # measurements, comparisons, X vs Y
+    "tool",  # a repo, library or tool worth trying
+    "tips",  # workflows, setups, tricks
+    "opinion",  # analysis, perspective, predictions
+    "industry",  # business moves, strategy, M&A, layoffs
+    "funding",  # a raise or valuation
+    "incident",  # security incident, vulnerability, exploit, outage
+    "policy",  # regulation, governance
+    "career",  # skills, hiring market, leadership, growth
+    "hype",  # engagement bait: restates others' news, superlatives, no substance
     "other",
 ]
 

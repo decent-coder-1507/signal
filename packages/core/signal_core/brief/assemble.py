@@ -76,6 +76,52 @@ def _card(s: Story, ins: StoryInsight | None, update: bool, exploration: bool = 
     }
 
 
+MAX_PER_TYPE = 2  # the brief is a mix: at most this many stories of one post type (ADR-034)
+
+
+async def story_types(session: AsyncSession, story_ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """Each story's post type: the most common type among its enriched items ("other" when unknown)."""
+    from collections import Counter
+
+    from signal_core.db.models import ItemEnrichment, StoryItem
+
+    if not story_ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(StoryItem.story_id, ItemEnrichment.enrich_content_type)
+            .join(ItemEnrichment, ItemEnrichment.item_id == StoryItem.item_id)
+            .where(StoryItem.story_id.in_(story_ids))
+        )
+    ).all()
+    counts: dict[uuid.UUID, Counter[str]] = {}
+    for sid, t in rows:
+        counts.setdefault(sid, Counter())[t or "other"] += 1
+    out = {}
+    for sid, c in counts.items():
+        known = [(n, t) for t, n in c.items() if t != "other"]
+        out[sid] = max(known)[1] if known else "other"
+    return out
+
+
+def pick_mixed(ranked: list[Story], k: int, types: dict[uuid.UUID, str]) -> list[Story]:
+    """Take stories in ranked order, at most MAX_PER_TYPE of one post type ("other" is not capped). If the cap
+    leaves the brief short, the best of the skipped stories fill it, so a quiet day never loses stories."""
+    chosen: list[Story] = []
+    skipped: list[Story] = []
+    per: dict[str, int] = {}
+    for s in ranked:
+        t = types.get(s.id, "other")
+        if t != "other" and per.get(t, 0) >= MAX_PER_TYPE:
+            skipped.append(s)
+            continue
+        chosen.append(s)
+        per[t] = per.get(t, 0) + 1
+        if len(chosen) == k:
+            return chosen
+    return chosen + skipped[: k - len(chosen)]
+
+
 async def assemble(
     session: AsyncSession,
     now: datetime,
@@ -109,11 +155,19 @@ async def assemble(
     def is_update(s: Story) -> bool:
         return bool(s.last_shown_at and s.material_update_at and s.material_update_at > s.last_shown_at)
 
-    eligible = [s for s in pool if s.final_score >= min_score and (not s.last_shown_at or is_update(s))]
+    types = await story_types(session, [s.id for s in pool])
+    eligible = [
+        s
+        for s in pool
+        if s.final_score >= min_score
+        and (not s.last_shown_at or is_update(s))
+        and types.get(s.id) != "hype"  # engagement bait never takes a brief slot (ADR-034)
+    ]
     from signal_core.radar.cluster import cfg_now
 
     # Never two stories about one thing: anything as similar as the clustering merge threshold is a duplicate.
-    top = mmr(eligible, max_stories, cfg.scoring.mmr_lambda, cfg_now().merge_threshold)
+    ranked = mmr(eligible, len(eligible), cfg.scoring.mmr_lambda, cfg_now().merge_threshold)
+    top = pick_mixed(ranked, max_stories, types)
     exploration: Story | None = None
     if cfg.scoring.exploration_slot and len(top) >= 5:
         # 10% "outside your usual" slot (filter-bubble guard, §20.1): best story on a topic not already covered.
@@ -146,9 +200,11 @@ async def assemble(
         if ins is None:
             ins = await degraded_insight(session, s)
         degraded = degraded or bool(ins.degraded)
-        cards.append(_card(s, ins, is_update(s), s is exploration))
+        cards.append({**_card(s, ins, is_update(s), s is exploration), "post_type": types.get(s.id, "other")})
 
-    rest = [s for s in pool if s not in top and not s.last_shown_at][: cfg.profile.brief.quick_hits]
+    rest = [s for s in pool if s not in top and not s.last_shown_at and types.get(s.id) != "hype"][
+        : cfg.profile.brief.quick_hits
+    ]
     quick = []
     for s in rest:
         ins = await latest_insight(session, s.id)
