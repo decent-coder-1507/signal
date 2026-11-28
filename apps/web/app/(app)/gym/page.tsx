@@ -1,5 +1,6 @@
 "use client";
 
+import { CareerCard } from "@/components/gym/career-card";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense } from "react";
 import { CardsPanel } from "@/components/gym/card-review";
@@ -34,7 +35,12 @@ function GymInner() {
     <>
       <Tabs label="Gym sections" tabs={[...TABS]} value={tab} onChange={(id) => go(id)} />
       <TabPanel id={tab}>
-        {tab === "map" && <SkillMap />}
+        {tab === "map" && (
+          <>
+            <CareerCard />
+            <SkillMap />
+          </>
+        )}
         {tab === "learn" && <LearnNextPanel onExplain={(t) => go("explain", `&topic=${encodeURIComponent(t)}`)} />}
         {tab === "explain" && <ExplainerPanel key={`${topic}|${depth}|${story ?? ""}`} initialTopic={topic} initialDepth={depth} storyId={story} />}
         {tab === "cards" && <CardsPanel />}
