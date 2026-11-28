@@ -1,11 +1,12 @@
 # SIGNAL goals (agreed 2026-11-28)
 
 ## Purpose
-SIGNAL turns about 5 hours a week into compounding career output for Srijoy: stay sharp in 10–15 minutes a day,
-publish twice a week, ship a POC every two weeks, and close two skill gaps a month — and it proves this with a
-scoreboard. All four outcomes are balanced; none is sacrificed for another.
+SIGNAL is Srijoy's personal tech-intelligence system: it knows the field for him and turns what he reads into
+career output — stay sharp in 10–15 minutes a day, publish twice a week, ship a POC every two weeks, and close two
+skill gaps a month. All four outcomes are balanced. The core comes first: the quality of what it reads and ranks, and
+the pull from reading to doing. No scoreboards or gamification.
 
-## Targets (per month)
+## Targets (per month; a guide for judging changes, not a UI)
 | Outcome | Measure | Target |
 |---|---|---|
 | Stay sharp | Briefs completed (guided session done) | 20 |
@@ -21,15 +22,14 @@ Time budget: 10–15 min on weekdays (one guided session); posts and POC work in
 Ask, Watches, Capture unused · 1,157 Claude calls in 7 days, nearly all on processing.
 Diagnosis: a strong input machine with no pull from reading to doing, and no measure of the goals.
 
-## Plan
-1. **Scoreboard + guided session.** Today shows the month's targets vs actuals. One 10–15 min flow: brief → one-tap
-   rating per story → one action → 2 cards → done (completes the habit day). Quick hits visible, brief filled to 5–7.
-2. **Publishing pipeline.** Twice a week SIGNAL proposes a post (best story + your raw material, never invented);
-   3-minute edit, publish-assist, paste the link; published count and links tracked.
-3. **POC cadence.** Two-week sprint per idea: pick → plan → build log → ship (repo + post); day N of 14 on Today.
-4. **Cards from what you read**, reviewed inside the session; skill levels move with reviews and shipped work.
+## Plan (in this order)
+1. **Input quality and the brief.** Split digest newsletters (TLDR and similar) into one story per item; the brief is
+   always 5–7 stories (best near-misses fill a thin day); quick hits shown openly, not collapsed.
+2. **Cards from what you read.** Each brief yields a few spaced-repetition cards from its stories; reviewed right after
+   the brief; skill levels move with reviews.
+3. **Publishing pipeline.** Twice a week SIGNAL proposes a post (best story + your raw material, never invented);
+   3-minute edit, publish-assist, paste the link.
+4. **POC cadence.** Two-week sprint per idea: pick → plan → build log → ship (repo + post).
 5. **Career layer.** Next-role skill gaps (from real job posts) vs Gym levels; a monthly market-moves note.
-6. **Input quality.** Split digest newsletters into separate stories; learn from ratings.
-7. **Access off the laptop** (phone), so the daily session can happen anywhere.
 
 Every change is judged by whether it moves the targets above.
