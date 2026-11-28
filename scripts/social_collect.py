@@ -139,7 +139,7 @@ def collect(force: bool = False) -> int:
 
 
 LINK = "signal-social"
-MIN_GAP_S = 300  # a click within 5 min of the last pass returns the last result instead of reading again
+DEFAULT_COOLDOWN_MIN = 90  # config/social.yaml cooldown_minutes: X is read at most this often (safety net)
 
 
 def register_link() -> None:
@@ -160,8 +160,10 @@ def register_link() -> None:
 
 
 def recently_collected() -> bool:
+    """A Refresh within cooldown_minutes of the last X read doesn't read X again (keeps X traffic human-like)."""
+    gap = 60 * float(load_config().get("cooldown_minutes", DEFAULT_COOLDOWN_MIN))
     try:
-        return time.time() - (INBOX / "status.json").stat().st_mtime < MIN_GAP_S
+        return time.time() - (INBOX / "status.json").stat().st_mtime < gap
     except OSError:
         return False
 

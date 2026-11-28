@@ -8,13 +8,15 @@ chrome_profile: srijoy    # OpenCLI alias of the Chrome profile signed in to X (
 quiet_hours: [1, 7]       # local (IST) hours with no collection when run without --force (Refresh always forces)
 pause_between_s: 5        # short gap between reads
 keep_days: 3              # drops older than this are pruned
+cooldown_minutes: 90      # Refresh within this long of the last X read skips X (everything else still refreshes)
+# ~380 posts per read: still human-like (a long scroll), safe when X is read at most every ~1.5 h (ADR-035).
 jobs:
-  - {name: following, platform: x, args: [twitter, timeline, --type, following, --limit, "40"]}
-  - {name: for-you, platform: x, args: [twitter, timeline, --type, for-you, --limit, "60", --top-by-engagement, "25"]}
-  - {name: s-ai, platform: x, args: [twitter, search, "(AI OR LLM OR GenAI OR \"machine learning\" OR \"deep learning\") min_faves:500 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
-  - {name: s-agents-devtools, platform: x, args: [twitter, search, "(\"AI agents\" OR agentic OR \"coding agent\" OR \"Claude Code\" OR Codex OR Cursor OR MCP OR \"developer tools\" OR devtools) min_faves:150 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
-  - {name: s-models-research, platform: x, args: [twitter, search, "(\"new model\" OR \"open weights\" OR \"open source\" OR paper OR benchmark OR evals OR RAG OR inference) (AI OR LLM OR model) min_faves:300 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
-  - {name: s-engineering-cloud, platform: x, args: [twitter, search, "(\"system design\" OR \"distributed systems\" OR backend OR AWS OR Bedrock OR Kubernetes OR \"platform engineering\" OR Postgres) min_faves:200 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
-  - {name: s-ai-security, platform: x, args: [twitter, search, "(\"prompt injection\" OR \"AI security\" OR \"agent security\" OR jailbreak OR \"supply chain attack\") min_faves:50 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "15"]}
-  - {name: s-startups-careers, platform: x, args: [twitter, search, "(\"AI startup\" OR founders OR YC OR \"AI engineer\" OR \"tech careers\" OR \"engineering leadership\" OR \"staff engineer\") min_faves:300 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "15"]}
-  - {name: s-india-tech, platform: x, args: [twitter, search, "(India OR Bengaluru OR Bangalore) (AI OR startup OR tech OR engineers) min_faves:200 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "12"]}
+  - {name: following, platform: x, args: [twitter, timeline, --type, following, --limit, "80"]}
+  - {name: for-you, platform: x, args: [twitter, timeline, --type, for-you, --limit, "120", --top-by-engagement, "50"]}
+  - {name: s-ai, platform: x, args: [twitter, search, "(AI OR LLM OR GenAI OR \"machine learning\" OR \"deep learning\") min_faves:500 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "30"]}
+  - {name: s-agents-devtools, platform: x, args: [twitter, search, "(\"AI agents\" OR agentic OR \"coding agent\" OR \"Claude Code\" OR Codex OR Cursor OR MCP OR \"developer tools\" OR devtools) min_faves:150 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "30"]}
+  - {name: s-models-research, platform: x, args: [twitter, search, "(\"new model\" OR \"open weights\" OR \"open source\" OR paper OR benchmark OR evals OR RAG OR inference) (AI OR LLM OR model) min_faves:300 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "30"]}
+  - {name: s-engineering-cloud, platform: x, args: [twitter, search, "(\"system design\" OR \"distributed systems\" OR backend OR AWS OR Bedrock OR Kubernetes OR \"platform engineering\" OR Postgres) min_faves:200 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "30"]}
+  - {name: s-ai-security, platform: x, args: [twitter, search, "(\"prompt injection\" OR \"AI security\" OR \"agent security\" OR jailbreak OR \"supply chain attack\") min_faves:50 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
+  - {name: s-startups-careers, platform: x, args: [twitter, search, "(\"AI startup\" OR founders OR YC OR \"AI engineer\" OR \"tech careers\" OR \"engineering leadership\" OR \"staff engineer\") min_faves:300 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "20"]}
+  - {name: s-india-tech, platform: x, args: [twitter, search, "(India OR Bengaluru OR Bangalore) (AI OR startup OR tech OR engineers) min_faves:200 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "15"]}

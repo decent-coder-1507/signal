@@ -17,7 +17,7 @@ type LastRun = {
   outputs: Record<string, Record<string, unknown> | undefined>;
 };
 type ActionState = { action: string; running: boolean; last: LastRun | null };
-type SocialStatus = { last: { at: string } | null };
+type SocialStatus = { last: { at: string } | null; cooldown_minutes?: number };
 type Toast = (msg: string, tone?: "good" | "bad") => void;
 
 const X_WAIT_MS = 6 * 60 * 1000; // X is optional: after this, refresh carries on without it (9 reads take ~3-4 min)
@@ -35,8 +35,11 @@ function describe(l: LastRun | null | undefined): string {
 }
 
 /** Read X through Chrome on this laptop (signal-social:// link); false if it doesn't report back in time. */
-async function readX(): Promise<boolean> {
-  const before = (await get<SocialStatus>("/social/status").catch(() => null))?.last?.at ?? null;
+async function readX(): Promise<boolean | "recent"> {
+  const status = await get<SocialStatus>("/social/status").catch(() => null);
+  const before = status?.last?.at ?? null;
+  // Read X at most every cooldown_minutes (default 90): a Refresh soon after still refreshes everything else.
+  if (before && Date.now() - new Date(before).getTime() < (status?.cooldown_minutes ?? 90) * 60_000) return "recent";
   window.location.assign("signal-social://collect");
   const start = Date.now();
   while (Date.now() - start < X_WAIT_MS) {
@@ -77,7 +80,8 @@ export function ActionsBar() {
       const r = await post<{ queued: boolean }>("/actions/all");
       const last = await waitForRefresh(r.queued ? since : "", toast);
       await qc.invalidateQueries();
-      if (last) toast(describe(last) + (gotX ? "" : " · X skipped (collector didn't answer)"), last.status === "ok" ? "good" : "bad");
+      const xNote = gotX === "recent" ? " · X was read recently, so it wasn't re-read" : gotX ? "" : " · X skipped (collector didn't answer)";
+      if (last) toast(describe(last) + xNote, last.status === "ok" ? "good" : "bad");
     } catch (e) {
       toast(errMsg(e), "bad");
     } finally {

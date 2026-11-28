@@ -239,7 +239,19 @@ async def social_status(_: CurrentUser, db: DB) -> dict[str, Any]:
     except (OSError, ValueError):
         last = None
     rows = (await db.execute(select(Source).where(Source.type == "social_inbox"))).scalars().all()
+    cooldown = 90
+    try:  # the host collector's settings (config/social.yaml); the web skips X within this window
+        import yaml
+
+        cooldown = int(
+            yaml.safe_load((get_settings().config_dir / "social.yaml").read_text(encoding="utf-8")).get(
+                "cooldown_minutes", 90
+            )
+        )
+    except (OSError, ValueError, AttributeError):
+        pass
     return {
         "last": last,
+        "cooldown_minutes": cooldown,
         "sources": [{"id": str(s.id), "name": s.name, "enabled": s.enabled} for s in rows],
     }
