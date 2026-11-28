@@ -22,7 +22,7 @@ For an offline demo with fictional fixture data, use `python scripts/dev.py mock
 Local embeddings: `uv sync --all-packages --all-extras` installs fastembed. Set `SIGNAL_EMBEDDING_PROVIDER=fastembed`; the bge-small model (~130 MB) downloads on first use.
 
 ## 3. Daily operation
-- Fetching is on demand (ADR-033): the action buttons on Today fetch public feeds, newsletters or X, or everything plus a fresh brief. The scheduler still runs the weekday brief at 07:30 IST (weekends 09:00), which fetches first, cards at 13:00, the weekly review on Sunday 10:00, the monthly review on the 1st, and nightly maintenance at 02:30 (merge, retrain, source health, **backup**, evals sample, cache cleanup, scheduler health).
+- Fetching is on demand (ADR-033): **Refresh** on Today reads X, fetches every feed and newsletter, and builds a fresh brief. The scheduler still runs the weekday brief at 07:30 IST (weekends 09:00), which fetches first, cards at 13:00, the weekly review on Sunday 10:00, the monthly review on the 1st, and nightly maintenance at 02:30 (merge, retrain, source health, **backup**, evals sample, cache cleanup, scheduler health).
 - Keep `python scripts/dev.py up` running. To start it at login, use Task Scheduler with "At log on → python scripts/dev.py up".
 - **Notifications are in-app** (ADR-027): briefs, reviews, watch hits and due cards land in the bell. Browser notifications are a per-device opt-in in Settings → Channels (local polling while a tab or the installed PWA is open; no push service). After pulling ADR-027, run `python scripts/dev.py seed` once so routines you haven't edited drop their old channels.
 - **First sign-in:** change the admin password in Settings → Security (a banner reminds you while it is still `change-me-now`).
@@ -103,4 +103,4 @@ Caddy provides HTTPS automatically.
 2. Check: `opencli twitter timeline --type following --limit 3` returns tweets (not `AUTH_REQUIRED`).
 3. `config/social.yaml`: `chrome_profile` is the OpenCLI alias of that profile (`opencli profile list`, `opencli profile rename <id> srijoy`); add Instagram creators you follow.
 4. Once: `.venv\Scripts\python.exe scripts\social_collect.py --register` (registers the `signal-social://` link for your Windows user; no admin, no background process).
-5. Today → **X**. Chrome asks once to open the link; the collector reads X (follows, For You, topic searches), then SIGNAL ingests it. Nothing runs on a schedule. Last pass: `data/inbox/social/status.json`.
+5. Today → **Refresh**. Chrome asks once to open the link; the collector reads X (follows, For You, topic searches), then SIGNAL fetches everything else and builds the brief. Nothing runs on a schedule. Last pass: `data/inbox/social/status.json`.
