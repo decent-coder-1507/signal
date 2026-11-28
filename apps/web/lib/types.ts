@@ -28,6 +28,9 @@ export type BriefStory = {
   exploration: boolean;
   post_type?: string;
   near_miss?: boolean;
+  top_pick?: boolean;
+  flags?: string[];
+  sources?: number;
   citations: Citation[];
   degraded: boolean;
 };
@@ -40,6 +43,10 @@ export type BriefContent = {
   build_spark: { idea_id: string; title: string; one_liner: string; type: string; lab_score: number } | null;
   learn: { story_id: string; skill: string | null; label: string | null } | null;
   quick_hits: { story_id: string; title: string; ring: string; one_line: string }[];
+  /** ADR-036: every other new story, with the same analysis as the top picks (top_pick false). */
+  more?: BriefStory[];
+  /** Items the relevance filter judged off-topic since the last brief, with a one-line summary. */
+  filtered?: { item_id: string; title: string; url: string; source: string; relevance: number; closest_topic: string | null; summary?: string }[];
   watches: { watch: string; story_id: string; title: string; explanation: string; urgency: string }[];
   cards_due: number;
   quiet: { message: string; deep_dive: { story_id: string; title: string } | null } | null;

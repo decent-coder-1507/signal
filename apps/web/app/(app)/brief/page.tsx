@@ -70,9 +70,11 @@ function BriefView({ brief }: { brief: Brief }) {
   const generate = useGenerateBrief();
   useMarkOpened(brief);
 
-  const rings = Array.from(new Set(c.stories.map((s) => s.ring)));
+  // ADR-036: one ranked list - SIGNAL's top picks first, then every other new story with the same analysis.
+  const all: BriefStory[] = [...c.stories.map((s) => ({ ...s, top_pick: s.top_pick ?? true })), ...(c.more ?? [])];
+  const rings = Array.from(new Set(all.map((s) => s.ring)));
   const [ring, setRing] = useState<RingFilter>("all");
-  const stories = ring === "all" ? c.stories : c.stories.filter((s) => s.ring === ring);
+  const stories = ring === "all" ? all : all.filter((s) => s.ring === ring);
   const [nav, dispatch] = useReducer(navReducer, { index: -1, count: stories.length });
   const [marked, setMarked] = useState<Record<string, FeedbackKind>>({});
   const [help, setHelp] = useState(false);
@@ -80,7 +82,7 @@ function BriefView({ brief }: { brief: Brief }) {
 
   const pickRing = (r: RingFilter) => {
     setRing(r);
-    const n = r === "all" ? c.stories.length : c.stories.filter((s) => s.ring === r).length;
+    const n = r === "all" ? all.length : all.filter((s) => s.ring === r).length;
     dispatch({ type: "count", count: n });
     dispatch({ type: "set", index: -1 });
   };
@@ -161,7 +163,7 @@ function BriefView({ brief }: { brief: Brief }) {
                 ring === r ? "border-primary bg-primary text-primary-contrast" : "border-border-strong bg-surface text-muted hover:text-text",
               )}
             >
-              {r === "all" ? `All (${c.stories.length})` : `${RING[r] ?? r} (${c.stories.filter((s) => s.ring === r).length})`}
+              {r === "all" ? `All (${all.length})` : `${RING[r] ?? r} (${all.filter((s) => s.ring === r).length})`}
             </button>
           ))}
         </div>
@@ -201,13 +203,19 @@ function BriefView({ brief }: { brief: Brief }) {
         </Card>
       )}
 
-      <ol className="space-y-3.5" aria-label="Top stories">
+      {(c.more?.length ?? 0) > 0 && (
+        <p className="mb-2 text-xs text-muted">
+          Ranked by SIGNAL: {c.stories.length} top picks first, then {c.more?.length} more, all with the same analysis.
+          Badges tell you how to take each one.
+        </p>
+      )}
+      <ol className="space-y-3.5" aria-label="Stories, ranked">
         {stories.map((s, i) => (
           <li key={s.story_id}>
             <StoryCardView
               story={s}
               briefId={brief.id}
-              rank={c.stories.indexOf(s) + 1}
+              rank={all.indexOf(s) + 1}
               focused={nav.index === i}
               marked={marked[s.story_id]}
               onFocus={() => dispatch({ type: "set", index: i })}
@@ -274,7 +282,7 @@ function BriefView({ brief }: { brief: Brief }) {
       )}
       </div>
 
-      {c.quick_hits.length > 0 && (
+      {!c.more && c.quick_hits.length > 0 && (
         <details open className="group mt-3.5 bento p-5">
           <summary className="card-title flex cursor-pointer list-none items-center justify-between">
             Quick hits ({c.quick_hits.length})
@@ -287,6 +295,32 @@ function BriefView({ brief }: { brief: Brief }) {
                   {q.title}
                 </Link>
                 <span className="ml-1.5 text-xs text-muted">· {RING[q.ring] ?? q.ring}</span>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+
+      {(c.filtered?.length ?? 0) > 0 && (
+        <details className="group mt-3.5 bento p-5">
+          <summary className="card-title flex cursor-pointer list-none items-center justify-between">
+            Judged off-topic ({c.filtered?.length}) · nothing hidden, open to check
+            <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden />
+          </summary>
+          <p className="mt-1 text-xs text-muted">
+            The relevance filter scored these below your bar. Relevance 0–1; closest topic shown when there is one.
+          </p>
+          <ul className="mt-2 space-y-2 text-sm">
+            {c.filtered?.map((f) => (
+              <li key={f.item_id}>
+                <a href={f.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                  {f.title}
+                </a>
+                <span className="ml-1.5 text-xs text-muted">
+                  · {f.source} · relevance {f.relevance.toFixed(2)}
+                  {f.closest_topic ? ` · near ${f.closest_topic}` : ""}
+                </span>
+                {f.summary && <p className="text-xs text-muted">{f.summary}</p>}
               </li>
             ))}
           </ul>
@@ -382,6 +416,8 @@ function StoryCardView({
             degraded={s.degraded}
             postType={s.post_type}
             nearMiss={s.near_miss}
+            topPick={s.top_pick}
+            flags={s.flags}
           />
         </div>
         {idx.size > 0 && <span className="hidden shrink-0 font-mono text-[11px] text-muted sm:inline">{idx.size} src</span>}

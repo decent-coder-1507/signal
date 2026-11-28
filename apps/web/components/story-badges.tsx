@@ -10,6 +10,8 @@ export function StoryBadges({
   degraded,
   postType,
   nearMiss,
+  topPick,
+  flags,
 }: {
   ring: string;
   update?: boolean;
@@ -19,9 +21,31 @@ export function StoryBadges({
   degraded?: boolean;
   postType?: string | null;
   nearMiss?: boolean;
+  topPick?: boolean;
+  flags?: string[];
 }) {
   return (
     <div className="flex flex-wrap gap-1">
+      {topPick && (
+        <Badge tone="accent" title="SIGNAL ranked this among the best for you today">
+          Top pick
+        </Badge>
+      )}
+      {flags?.includes("low_relevance") && (
+        <Badge tone="muted" title="Scored well below the bar for you; shown so nothing is hidden">
+          Low relevance
+        </Badge>
+      )}
+      {flags?.includes("hype") && (
+        <Badge tone="warn" title="Looks like engagement bait: restates others' news, little substance">
+          Hype
+        </Badge>
+      )}
+      {flags?.includes("wide") && (
+        <Badge tone="muted" title="Outside tech (wide lens)">
+          Wide lens
+        </Badge>
+      )}
       {postType && postType !== "other" && (
         <Badge tone="muted" title="What kind of post this is">
           {POST_TYPE[postType] ?? postType}
