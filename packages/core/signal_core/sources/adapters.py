@@ -382,7 +382,26 @@ def imap_mailbox(url: str) -> str:
     return box
 
 
-def _imap_fetch(url: str, limit: int = 50, now: datetime | None = None) -> list[RawEntry]:
+def imap_cursor(cursor: str | None) -> tuple[int, int] | None:
+    """(UIDVALIDITY, last UID) from a stored cursor "imap:<validity>:<uid>", or None."""
+    if not cursor or not cursor.startswith("imap:"):
+        return None
+    try:
+        _, validity, uid = cursor.split(":")
+        return int(validity), int(uid)
+    except ValueError:
+        return None
+
+
+def _imap_fetch(
+    url: str, limit: int = 50, now: datetime | None = None, cursor: str | None = None
+) -> tuple[list[RawEntry], str | None]:
+    """New newsletters since the stored cursor, and the cursor to store after them.
+
+    IMAP UIDs only grow within one UIDVALIDITY, so "UID > last" is exact: a run never re-reads a mail it already
+    read, and nothing is skipped (oldest first, `limit` per run, the rest next run). The cursor is saved by ingest
+    in the same transaction as the items, so a failed run doesn't move it. The first run (or a reset mailbox, new
+    UIDVALIDITY) starts from the last IMAP_LOOKBACK_DAYS days, newest `limit`."""
     u = urlsplit(url)
     box = imap_mailbox(url)
     conn = (
@@ -396,17 +415,30 @@ def _imap_fetch(url: str, limit: int = 50, now: datetime | None = None) -> list[
         typ, _ = conn.select('"' + box.replace('"', "") + '"', readonly=True)
         if typ != "OK":
             raise AdapterNotConfigured(f"mailbox '{box}' not found: create the Gmail label and filter first")
-        since = ((now or datetime.now(UTC)) - timedelta(days=IMAP_LOOKBACK_DAYS)).strftime("%d-%b-%Y")
-        _, data = conn.search(None, "SINCE", since)
+        _, vdata = conn.response("UIDVALIDITY")
+        validity = int(vdata[0]) if vdata and vdata[0] else 0
+        prev = imap_cursor(cursor)
+        if prev and prev[0] == validity:
+            last = prev[1]
+            _, data = conn.uid("SEARCH", "UID", f"{last + 1}:*")
+            # "n:*" always matches the newest mail, even when n is past it: keep only UIDs above the cursor.
+            uids = sorted(int(x) for x in (data[0].split() if data and data[0] else []) if int(x) > last)[
+                :limit
+            ]
+        else:
+            last = 0
+            since = ((now or datetime.now(UTC)) - timedelta(days=IMAP_LOOKBACK_DAYS)).strftime("%d-%b-%Y")
+            _, data = conn.uid("SEARCH", "SINCE", since)
+            uids = sorted(int(x) for x in (data[0].split() if data and data[0] else []))[-limit:]
         out: list[RawEntry] = []
-        for num in (data[0].split() if data and data[0] else [])[-limit:]:
-            _, msg_data = conn.fetch(num, "(BODY.PEEK[])")
+        for uid in uids:
+            _, msg_data = conn.uid("FETCH", str(uid), "(BODY.PEEK[])")
             raw = msg_data[0][1] if msg_data and isinstance(msg_data[0], tuple) else b""
             msg = email.message_from_bytes(raw, policy=email.policy.default)
             body = msg.get_body(preferencelist=("html", "plain"))
             content = body.get_content() if body else ""
             date = parsedate_to_datetime(msg["date"]) if msg["date"] else None
-            mid = (msg["message-id"] or f"imap:{num.decode()}").strip().strip("<>")
+            mid = (msg["message-id"] or f"imap:{validity}:{uid}").strip().strip("<>")
             out.append(
                 RawEntry(
                     external_id=f"email:{mid}",
@@ -418,7 +450,8 @@ def _imap_fetch(url: str, limit: int = 50, now: datetime | None = None) -> list[
                     content_type_hint="newsletter",
                 )
             )
-        return out
+        newest = max(uids, default=last)
+        return out, (f"imap:{validity}:{newest}" if validity else cursor)
     finally:
         with contextlib.suppress(Exception):
             conn.logout()
@@ -429,7 +462,8 @@ async def email_in(spec: SourceSpec, http: PoliteClient) -> FetchResult:
     url = get_settings().imap_url
     if not url:
         raise AdapterNotConfigured("email_in needs SIGNAL_IMAP_URL (imaps://user:app-password@host/LABEL)")
-    return FetchResult(await asyncio.to_thread(_imap_fetch, url))
+    entries, cursor = await asyncio.to_thread(_imap_fetch, url, 50, None, spec.etag)
+    return FetchResult(entries, etag=cursor)
 
 
 # ---------- social inbox (X / Instagram via OpenCLI on the host, ADR-032) ----------
@@ -515,21 +549,29 @@ def social_entry(platform: str, row: dict[str, Any]) -> RawEntry | None:
     )
 
 
-def read_social_inbox(platform: str, root: Path) -> list[RawEntry]:
-    """Every drop file the host collector wrote for this platform. Re-reading is harmless (items dedupe on
-    external_id); the collector prunes old drops."""
+def drop_cursor(cursor: str | None) -> str:
+    return cursor[5:] if cursor and cursor.startswith("drop:") else ""
+
+
+def read_social_inbox(platform: str, root: Path, after: str = "") -> tuple[list[RawEntry], str]:
+    """Drop files written after `after` (file names start with a sortable UTC timestamp), and the newest name.
+    A drop is read once: the cursor is saved with the items, so the next fetch skips it."""
     out: dict[str, RawEntry] = {}
+    newest = after
     for f in sorted((root / platform).glob("*.json")):
+        if f.name <= after:
+            continue
         try:
             doc = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
+        newest = max(newest, f.name)
         rows = doc.get("rows", []) if isinstance(doc, dict) else doc
         for row in rows if isinstance(rows, list) else []:
             e = social_entry(platform, row) if isinstance(row, dict) else None
             if e:
                 out[e.external_id] = e
-    return list(out.values())
+    return list(out.values()), newest
 
 
 @adapter("social_inbox")
@@ -542,7 +584,8 @@ async def social_inbox(spec: SourceSpec, http: PoliteClient) -> FetchResult:
         raise AdapterNotConfigured(
             f"no {platform} drops yet: run scripts/social_collect.py on Windows (ADR-032)"
         )
-    return FetchResult(await asyncio.to_thread(read_social_inbox, platform, root))
+    entries, newest = await asyncio.to_thread(read_social_inbox, platform, root, drop_cursor(spec.etag))
+    return FetchResult(entries, etag=f"drop:{newest}" if newest else spec.etag)
 
 
 @adapter("capture", "jobs")

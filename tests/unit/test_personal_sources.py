@@ -11,15 +11,21 @@ from signal_core.sources import adapters
 from signal_core.sources.adapters import imap_mailbox, read_social_inbox, social_entry
 from signal_core.sources.base import AdapterNotConfigured
 
-NEWSLETTER = (
-    b"Message-ID: <issue-42@news.example>\r\nFrom: AI Weekly <hi@news.example>\r\n"
-    b"Subject: Issue 42: agents in production\r\nDate: Wed, 26 Nov 2026 07:00:00 +0000\r\n"
-    b"Content-Type: text/html\r\n\r\n<p>Three teams shipped eval harnesses.</p>"
-)
+
+def mail(uid: int) -> bytes:
+    return (
+        f"Message-ID: <issue-{uid}@news.example>\r\nFrom: AI Weekly <hi@news.example>\r\n"
+        f"Subject: Issue {uid}: agents in production\r\nDate: Wed, 26 Nov 2026 07:00:00 +0000\r\n"
+        "Content-Type: text/html\r\n\r\n<p>Three teams shipped eval harnesses.</p>"
+    ).encode()
 
 
 class FakeIMAP:
+    """A label holding mails with UIDs `uids` under UIDVALIDITY `validity` (class attributes per test)."""
+
     calls: list[tuple[str, Any]] = []
+    uids: list[int] = [42]
+    validity = 7
 
     def __init__(self, host: str, port: int) -> None:
         self.calls.append(("connect", host))
@@ -31,13 +37,21 @@ class FakeIMAP:
         self.calls.append(("select", (box, readonly)))
         return ("OK", [b"1"]) if box == '"SIGNAL"' else ("NO", [b"no such mailbox"])
 
-    def search(self, charset: Any, *criteria: str) -> tuple[str, list[bytes]]:
-        self.calls.append(("search", criteria))
-        return "OK", [b"1"]
+    def response(self, code: str) -> tuple[str, list[bytes]]:
+        return code, [str(self.validity).encode()]
 
-    def fetch(self, num: bytes, what: str) -> tuple[str, list[Any]]:
-        self.calls.append(("fetch", what))
-        return "OK", [(b"1 (BODY[] {1}", NEWSLETTER)]
+    def uid(self, command: str, *args: Any) -> tuple[str, list[Any]]:
+        if command == "SEARCH":
+            criteria = args
+            self.calls.append(("search", criteria))
+            if criteria[0] == "UID":  # "n:*" also matches the newest mail, like a real server
+                lo = int(criteria[1].split(":")[0])
+                hits = [u for u in self.uids if u >= lo] or self.uids[-1:]
+            else:
+                hits = self.uids
+            return "OK", [" ".join(map(str, hits)).encode()]
+        self.calls.append(("fetch", args[1]))
+        return "OK", [(b"1 (BODY[] {1}", mail(int(args[0])))]
 
     def logout(self) -> None:
         pass
@@ -59,17 +73,46 @@ def test_personal_mailboxes_are_refused(url: str) -> None:
 
 
 def test_newsletter_label_is_read_only_and_never_marks_mail(monkeypatch: pytest.MonkeyPatch) -> None:
-    FakeIMAP.calls = []
+    FakeIMAP.calls, FakeIMAP.uids, FakeIMAP.validity = [], [42], 7
     monkeypatch.setattr(adapters.imaplib, "IMAP4_SSL", FakeIMAP)
-    out = adapters._imap_fetch(
+    out, cursor = adapters._imap_fetch(
         "imaps://me%40gmail.com:app-pw@imap.gmail.com/SIGNAL", now=datetime(2026, 11, 28, tzinfo=UTC)
     )
     assert ("login", "me@gmail.com") in FakeIMAP.calls
     assert ("select", ('"SIGNAL"', True)) in FakeIMAP.calls  # EXAMINE, not SELECT
-    assert ("fetch", "(BODY.PEEK[])") in FakeIMAP.calls  # PEEK never sets \Seen
-    assert ("search", ("SINCE", "21-Nov-2026")) in FakeIMAP.calls
-    assert [e.external_id for e in out] == ["email:issue-42@news.example"]
+    assert ("fetch", "(BODY.PEEK[])") in FakeIMAP.calls  # PEEK never sets \\Seen
+    assert ("search", ("SINCE", "21-Nov-2026")) in FakeIMAP.calls  # first run: last 7 days
+    assert [e.external_id for e in out] == ["email:issue-42@news.example"] and cursor == "imap:7:42"
     assert out[0].content_type_hint == "newsletter" and "eval harnesses" in out[0].content_html
+
+
+def test_each_run_reads_only_mail_after_the_cursor(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(adapters.imaplib, "IMAP4_SSL", FakeIMAP)
+    url = "imaps://me%40gmail.com:pw@imap.gmail.com/SIGNAL"
+    FakeIMAP.calls, FakeIMAP.uids, FakeIMAP.validity = [], [40, 41, 42], 7
+    out, cursor = adapters._imap_fetch(url, cursor="imap:7:41")
+    assert ("search", ("UID", "42:*")) in FakeIMAP.calls
+    assert [e.title for e in out] == ["Issue 42: agents in production"] and cursor == "imap:7:42"
+    # Nothing new: the server's "43:*" still returns the newest mail (42); it is not read again.
+    FakeIMAP.calls = []
+    out, cursor = adapters._imap_fetch(url, cursor="imap:7:42")
+    assert out == [] and cursor == "imap:7:42" and not [c for c in FakeIMAP.calls if c[0] == "fetch"]
+    # A backlog larger than one run's limit is read oldest first; the rest comes next run, nothing skipped.
+    FakeIMAP.uids = list(range(43, 50))
+    out, cursor = adapters._imap_fetch(url, limit=3, cursor="imap:7:42")
+    assert [e.title.split(":")[0] for e in out] == [
+        "Issue 43",
+        "Issue 44",
+        "Issue 45",
+    ] and cursor == "imap:7:45"
+
+
+def test_a_reset_mailbox_starts_over_from_the_lookback(monkeypatch: pytest.MonkeyPatch) -> None:
+    # A new UIDVALIDITY means old UIDs mean nothing: fall back to the last 7 days (items still dedupe).
+    monkeypatch.setattr(adapters.imaplib, "IMAP4_SSL", FakeIMAP)
+    FakeIMAP.calls, FakeIMAP.uids, FakeIMAP.validity = [], [3], 9
+    _, cursor = adapters._imap_fetch("imaps://me%40gmail.com:pw@imap.gmail.com/SIGNAL", cursor="imap:7:42")
+    assert any(c[0] == "search" and c[1][0] == "SINCE" for c in FakeIMAP.calls) and cursor == "imap:9:3"
 
 
 def test_missing_label_is_not_configured(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -137,4 +180,23 @@ def test_inbox_reads_every_drop_and_dedupes(tmp_path: Path) -> None:
         json.dumps({"rows": [row, {"id": "2", "text": "b"}]}), "utf-8"
     )
     (d / "broken.json").write_text("{not json", encoding="utf-8")
-    assert sorted(e.external_id for e in read_social_inbox("x", tmp_path)) == ["x:1", "x:2"]
+    entries, newest = read_social_inbox("x", tmp_path)
+    assert (
+        sorted(e.external_id for e in entries) == ["x:1", "x:2"] and newest == "20261128-0300-bookmarks.json"
+    )  # unreadable file is not a cursor
+
+
+def test_social_drops_are_read_once(tmp_path: Path) -> None:
+    d = tmp_path / "x"
+    d.mkdir()
+    (d / "20261128-010000-following.json").write_text(
+        json.dumps({"rows": [{"id": "1", "text": "a"}]}), "utf-8"
+    )
+    entries, newest = read_social_inbox("x", tmp_path)
+    assert [e.external_id for e in entries] == ["x:1"] and newest == "20261128-010000-following.json"
+    assert read_social_inbox("x", tmp_path, newest) == ([], newest)  # same drop: nothing re-read
+    (d / "20261128-030000-following.json").write_text(
+        json.dumps({"rows": [{"id": "2", "text": "b"}]}), "utf-8"
+    )
+    entries, newest = read_social_inbox("x", tmp_path, newest)
+    assert [e.external_id for e in entries] == ["x:2"] and newest == "20261128-030000-following.json"

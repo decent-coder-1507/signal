@@ -158,7 +158,14 @@ def test_trending_html_parser() -> None:
     assert out[0].signal_meta["gh_stars_period"] == 1450 and "300-line" in out[0].title
 
 
-async def test_credentialed_adapters_report_not_configured(client: PoliteClient) -> None:
+async def test_credentialed_adapters_report_not_configured(
+    client: PoliteClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from signal_core.settings import get_settings
+
+    # A real .env on the dev machine may hold credentials: never let a unit test reach a real account.
+    for key in ("imap_url", "x_bearer_token"):
+        monkeypatch.setattr(get_settings(), key, None)
     for t in ("reddit", "producthunt", "x", "email_in"):
         with pytest.raises(AdapterNotConfigured):
             await get_adapter(t)(spec(t), client)
