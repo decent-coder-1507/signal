@@ -18,6 +18,7 @@ from typing import Any
 from urllib.parse import unquote, urlsplit
 
 import feedparser
+import lxml.etree
 import lxml.html
 
 from signal_core.settings import get_settings
@@ -382,6 +383,87 @@ def imap_mailbox(url: str) -> str:
     return box
 
 
+# ---------- digest newsletters → one entry per story (GOALS plan step 1) ----------
+DIGEST_MIN_STORIES = 4  # fewer linked headlines with summaries than this: a prose newsletter, kept whole
+_NOT_A_STORY = re.compile(
+    r"unsubscribe|advertis|sponsor|sign up|subscribe|view online|read online|manage your|preferences|refer|"
+    r"apply here|privacy|terms of|powered by|read more|click here|track your|jobs@|create your own role|"
+    r"read the full|full article|full story|reminder|register|rsvp|book your|get tickets|learn more",
+    re.I,
+)
+_READ_TIME = re.compile(r"\s*\((\d+\s+minute read|github repo|website|podcast|video)\)\s*$", re.I)
+_BLOCKS = {"p", "div", "td", "li", "section", "article", "tr", "h1", "h2", "h3", "h4"}
+MAX_STORY_BLOCK = 1200  # chars: a block longer than this is a whole section or email, not one story
+_LEAD = re.compile(r"^[^\w]+")  # bullets, emoji, arrows before a headline
+
+
+def _tracked_target(href: str) -> str:
+    """The real article URL behind a newsletter tracking link, when it is recoverable: TLDR-style
+    `…/CL0/<url-encoded target>/…` paths and `?url=` / `?u=` / `?redirect=` query parameters. Else the link itself."""
+    from urllib.parse import parse_qs
+
+    if "/CL0/" in href:
+        enc = href.split("/CL0/", 1)[1].split("/", 1)[0]
+        target = unquote(enc)
+        if target.startswith(("http://", "https://")):
+            return target
+    q = parse_qs(urlsplit(href).query)
+    for key in ("url", "u", "redirect", "target"):
+        for v in q.get(key, []):
+            if v.startswith(("http://", "https://")):
+                return v
+    return href
+
+
+def split_digest(html: str, mid: str, sender: str, date: datetime | None) -> list[RawEntry]:
+    """Split a headline digest (each story = a linked headline + a short summary, e.g. TLDR, Hacker Newsletter)
+    into one RawEntry per story, pointing at the real article. Sponsors, ads and footer links are skipped. Returns []
+    for prose newsletters (fewer than DIGEST_MIN_STORIES headline+summary pairs), which are then kept whole."""
+    if "<a" not in html.lower():
+        return []
+    try:
+        doc = lxml.html.fromstring(html)
+    except (ValueError, lxml.etree.ParserError):
+        return []
+    found: dict[str, RawEntry] = {}
+    for a in doc.iter("a"):
+        title = " ".join(a.text_content().split())
+        href = (a.get("href") or "").strip()
+        if (
+            not (20 <= len(title) <= 200)
+            or _NOT_A_STORY.search(title)
+            or not href.startswith(("http://", "https://"))
+        ):
+            continue
+        block = a.getparent()
+        while block is not None and block.tag not in _BLOCKS:
+            block = block.getparent()
+        context = " ".join(block.text_content().split()) if block is not None else ""
+        if _NOT_A_STORY.search(context[:300]) and "sponsor" in context[:300].lower():
+            continue
+        # A digest headline opens its own block; a link inside running text is not a story.
+        if len(context) > MAX_STORY_BLOCK or not _LEAD.sub("", context).startswith(_LEAD.sub("", title)[:20]):
+            continue
+        summary = context.replace(title, "", 1).strip(" -–—:·|")
+        if len(summary) < 40 or any(e.summary == summary[:800] for e in found.values()):
+            continue
+        url = _tracked_target(href)
+        if url in found:
+            continue
+        clean = _READ_TIME.sub("", title).strip()
+        found[url] = RawEntry(
+            external_id=f"email:{mid}:{hashlib.sha256(url.encode()).hexdigest()[:12]}",
+            url=url,
+            title=clean,
+            published_at=date,
+            author=sender or None,
+            summary=summary[:800],
+            content_type_hint="article",
+            signal_meta={"via_newsletter": sender},
+        )
+    return list(found.values()) if len(found) >= DIGEST_MIN_STORIES else []
+
+
 def imap_cursor(cursor: str | None) -> tuple[int, int] | None:
     """(UIDVALIDITY, last UID) from a stored cursor "imap:<validity>:<uid>", or None."""
     if not cursor or not cursor.startswith("imap:"):
@@ -439,6 +521,10 @@ def _imap_fetch(
             content = body.get_content() if body else ""
             date = parsedate_to_datetime(msg["date"]) if msg["date"] else None
             mid = (msg["message-id"] or f"imap:{validity}:{uid}").strip().strip("<>")
+            stories = split_digest(str(content), mid, str(msg["from"] or ""), date)
+            if stories:  # a headline digest (TLDR and similar): one entry per story, not one per email
+                out.extend(stories)
+                continue
             out.append(
                 RawEntry(
                     external_id=f"email:{mid}",

@@ -200,3 +200,46 @@ def test_social_drops_are_read_once(tmp_path: Path) -> None:
     )
     entries, newest = read_social_inbox("x", tmp_path, newest)
     assert [e.external_id for e in entries] == ["x:2"] and newest == "20261128-030000-following.json"
+
+
+TLDR_LIKE = """<html><body>
+<a href="https://tracking.tldrnewsletter.com/CL0/https:%2F%2Ftldr.tech%2Fdevops/1/x">Sign Up</a> | <a href="https://t/adv">Advertise</a>
+<div><a href="https://tracking.tldrnewsletter.com/CL0/https:%2F%2Fbuildkite.com%2Fci/1/x">What do Cursor and OpenAI have in common?</a>
+ (Sponsor) Buildkite, the CI orchestration platform for AI, runs your pipelines at any scale.</div>
+<div><a href="https://tracking.tldrnewsletter.com/CL0/https:%2F%2Fkubernetes.io%2Fblog%2Fk138%3Futm_source%3Dtldr/1/x">Kubernetes v1.38 Sneak Peek (5 minute read)</a><br>
+ Kubernetes v1.38 is expected to change how kubelets obtain their cgroup driver and more.</div>
+<div><a href="https://tracking.tldrnewsletter.com/CL0/https:%2F%2Ffly.io%2Fblog%2Fagents/1/x">Holding the Door for Agents (8 minute read)</a><br>
+ Agents now perform at least 55% of deployments to Fly.io, and bots recently surpassed humans.</div>
+<div><a href="https://tracking.tldrnewsletter.com/CL0/https:%2F%2Fblog.cloudflare.com%2Fdns/1/x">Probing DNS at Cloudflare (9 minute read)</a><br>
+ A scheduling bug left DNS record changes unpublished for hours while Cloudflare's checks stayed green.</div>
+<div><a href="https://tracking.tldrnewsletter.com/CL0/https:%2F%2Fgithub.com%2Fmvanh%2Flast30/1/x">Last30days-skill (GitHub Repo)</a><br>
+ Last30days-skill is an AI agent that researches topics across Reddit, X and YouTube for you.</div>
+<p>If you have any comments or feedback, just respond. <a href="https://t/unsub">unsubscribe</a></p>
+</body></html>"""
+
+
+def test_headline_digest_splits_into_stories_with_real_links() -> None:
+    from signal_core.sources.adapters import split_digest
+
+    out = split_digest(TLDR_LIKE, "m1@tldr", "TLDR DevOps <dan@tldrnewsletter.com>", None)
+    titles = [e.title for e in out]
+    assert titles == [
+        "Kubernetes v1.38 Sneak Peek",
+        "Holding the Door for Agents",
+        "Probing DNS at Cloudflare",
+        "Last30days-skill",
+    ]  # sponsor, sign-up, advertise and unsubscribe links are not stories
+    k8s = out[0]
+    assert k8s.url == "https://kubernetes.io/blog/k138?utm_source=tldr"  # the real article, not the tracker
+    assert "cgroup driver" in k8s.summary and k8s.external_id.startswith("email:m1@tldr:")
+    assert len({e.external_id for e in out}) == 4
+
+
+def test_prose_newsletter_stays_whole() -> None:
+    from signal_core.sources.adapters import split_digest
+
+    prose = (
+        "<p>This week <a href='https://link.mail.beehiiv.com/v2/c/abc'>Tasks in Gemini free in India</a> means anyone"
+        " with Gmail gets an agent. Also <a href='https://x/y'>Read more</a></p>"
+    )
+    assert split_digest(prose, "m2", "Mindstream", None) == []
