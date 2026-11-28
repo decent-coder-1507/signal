@@ -36,10 +36,7 @@ async def test_social_status_lists_sources_and_last_pass(
     monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
     r = (await client.get("/social/status")).json()
     names = sorted(s["name"] for s in r["sources"])
-    assert r["last"] is None and names == [
-        "Instagram (your saved posts & creators)",
-        "X (your timeline & bookmarks)",
-    ]
+    assert r["last"] is None and names == ["X (your timeline & bookmarks)"]  # Instagram removed (ADR-033)
     d = tmp_path / "inbox" / "social"
     d.mkdir(parents=True)
     (d / "status.json").write_text(json.dumps({"at": "2026-11-28T01:00:00+00:00", "results": []}))

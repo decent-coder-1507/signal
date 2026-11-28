@@ -81,9 +81,9 @@ def cb(data: str) -> dict:  # type: ignore[type-arg]
 
 
 EXPECTED = {
-    "continuous_ingest": {"ingest_due_sources"},
-    "daily_brief": {"score", "insights", "lab_spark", "gym_item", "assemble_brief"},
-    "weekend_brief": {"score", "insights", "assemble_brief"},
+    # continuous_ingest is off by default (ADR-033): fetching is on demand; the briefs fetch first.
+    "daily_brief": {"ingest_group", "score", "insights", "lab_spark", "gym_item", "assemble_brief"},
+    "weekend_brief": {"ingest_group", "score", "insights", "assemble_brief"},
     "cards_nudge": {"cards_due_check"},
     "weekly_review": {
         "weekly_recap",
@@ -132,7 +132,8 @@ async def test_every_default_routine_runs_on_schedule(
     for name, steps in EXPECTED.items():
         run = runs[name]
         assert run.status == "ok", (name, run.log)
-        assert steps <= set(run.outputs), (name, sorted(run.outputs))
+        # Every step ran without error (a step with nothing to do, e.g. no spark today, records no output).
+        assert all(f"step {st}: ok" in (run.log or "") for st in steps), (name, run.log)
     # The fixture news is ~2 days old by Monday's 07:30 brief, so it is either fresh stories or the quiet-day rule.
     daily = await seeded.get(
         Brief, __import__("uuid").UUID(runs["daily_brief"].outputs["assemble_brief"]["brief_id"])
