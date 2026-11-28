@@ -41,7 +41,7 @@ export function CardsPanel() {
   );
 }
 
-function ReviewSession({ cards, onClose }: { cards: GymCard[]; onClose: () => void }) {
+export function ReviewSession({ cards, onClose }: { cards: GymCard[]; onClose: () => void }) {
   const qc = useQueryClient();
   const toast = useToast();
   const [s, dispatch] = useReducer(reviewReducer, { index: 0, revealed: false, reviewed: 0 });
@@ -144,5 +144,28 @@ function ReviewSession({ cards, onClose }: { cards: GymCard[]; onClose: () => vo
         </div>
       )}
     </div>
+  );
+}
+
+/** On the Brief page, right after the stories (GOALS step 2): review the cards made from what you just read, plus
+ * anything else due. Hidden when nothing is due. */
+export function BriefCards() {
+  const q = useQuery({ queryKey: ["gym", "due"], queryFn: () => get<GymCard[]>("/cards/due") });
+  const [session, setSession] = useState<GymCard[] | null>(null);
+  const due = q.data ?? [];
+  if (!due.length && !session) return null;
+  return (
+    <Card className="mt-3.5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 className="card-title">Lock in what you read</h2>
+        <p className="text-sm text-muted">
+          {due.length} card{due.length === 1 ? "" : "s"} from your reading · about {Math.max(1, Math.round(due.length / 3))} min
+        </p>
+      </div>
+      <Button variant="primary" onClick={() => setSession(due)} disabled={!due.length}>
+        Review cards
+      </Button>
+      {session && <ReviewSession cards={session} onClose={() => setSession(null)} />}
+    </Card>
   );
 }

@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useReducer, useRef, useState } from "react";
 import { CitationList, CitedText } from "@/components/cited-text";
 import { BriefProvenance } from "@/components/brief-provenance";
+import { BriefCards } from "@/components/gym/card-review";
 import { ReportInaccuracy } from "@/components/report-inaccuracy";
 import { PageTitle } from "@/components/shell";
 import { StoryActionBar, useStoryAction } from "@/components/story-actions";
@@ -291,6 +292,8 @@ function BriefView({ brief }: { brief: Brief }) {
           </ul>
         </details>
       )}
+
+      <BriefCards />
 
       <div className="bento-invert mt-5 flex flex-wrap items-center justify-between gap-3 p-5">
         <p className="text-sm text-[var(--invert-muted)]">
