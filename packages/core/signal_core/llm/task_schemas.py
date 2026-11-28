@@ -417,7 +417,24 @@ class MoatRadarOut(Out):
     prediction_reviews: list[PredictionReview] = []
 
 
-register(LearnNextOut, ExplainerOut, MoatRadarOut)
+class StoryCard(Out):
+    story_id: str
+    type: Literal["qa", "cloze", "one_line", "scenario"] = "qa"
+    front: str
+    back: str
+    quote_span: str = Field(
+        description="verbatim substring of the story's source text that supports the answer"
+    )
+    durability: Literal["fundamental", "evolving", "tool-specific"] = "evolving"
+
+
+class StoryCardsOut(Out):
+    """story_cards: at most one card per brief story, only for takeaways worth remembering (GOALS step 2)."""
+
+    cards: list[StoryCard] = Field(default=[], max_length=7)
+
+
+register(LearnNextOut, ExplainerOut, MoatRadarOut, StoryCardsOut)
 
 
 class ReviewSummaryOut(Out):

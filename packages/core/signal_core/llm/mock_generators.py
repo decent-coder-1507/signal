@@ -940,6 +940,28 @@ def learn_next(inputs: dict[str, Any]) -> dict[str, Any]:
     return {"items": items, "ignore": ["Framework-of-the-week releases", "Leaderboard drama"]}
 
 
+@mock_generator("story_cards")
+def story_cards(inputs: dict[str, Any]) -> dict[str, Any]:
+    cards = []
+    for st in inputs["stories"]:
+        ss = sents(st.get("text") or "")
+        quote = next((s for s in ss if len(s.split()) >= 5), "")
+        if not quote:
+            continue
+        quote = " ".join(quote.split()[:40])
+        cards.append(
+            {
+                "story_id": st["story_id"],
+                "type": "qa",
+                "front": f"What is the key takeaway of: {st['title']}?",
+                "back": quote,
+                "quote_span": quote,
+                "durability": "evolving",
+            }
+        )
+    return {"cards": cards[:7]}
+
+
 @mock_generator("explainer")
 def explainer(inputs: dict[str, Any]) -> dict[str, Any]:
     topic, depth = inputs["topic"], inputs["depth"]

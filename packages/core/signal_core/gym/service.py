@@ -37,6 +37,7 @@ from signal_core.truth import strip_unknown_citations
 
 DURABILITY_W = {"fundamental": 1.0, "evolving": 0.8, "tool-specific": 0.6}
 CHURN_FACT_DAYS = 90
+RECALL_STEP = 0.05  # skill level change per remembered / forgotten repeat review
 TARGET_RATIO = {"fundamental": 50, "evolving": 30, "tool-specific": 20}
 
 
@@ -292,6 +293,72 @@ async def explainer(
     return ex, cards
 
 
+STORY_TEXT_WORDS = 350  # per story: enough for a grounded card, cheap for one Haiku call
+
+
+def _norm(s: str) -> str:
+    return " ".join(s.split()).lower()
+
+
+async def brief_cards(session: AsyncSession, brief: Any, run_id: uuid.UUID | None = None) -> list[Card]:
+    """One card per brief story worth remembering (GOALS step 2), in one cheap call. A card is kept only if its
+    quote_span is verbatim in the story's source text (never-invent rule). Stories that already have cards are
+    skipped, so rebuilding a brief never duplicates cards."""
+    from signal_core.radar.insight import story_items
+
+    stories = (brief.content or {}).get("stories", [])
+    have = set((await session.execute(select(Card.source_id).where(Card.source_type == "story"))).scalars())
+    payload, texts, titles = [], {}, {}
+    for st in stories:
+        sid = uuid.UUID(st["story_id"])
+        if sid in have:
+            continue
+        parts = []
+        for _si, it, _src, enr in (await story_items(session, sid))[:3]:
+            if enr is not None:
+                parts += [f["quote_span"] for f in (enr.key_facts or []) if f.get("quote_span")]
+            parts.append(" ".join((it.text or it.title).split()[:STORY_TEXT_WORDS]))
+        text = " ".join(parts)
+        if not text.strip():
+            continue
+        texts[str(sid)], titles[str(sid)] = text, st.get("title", "")
+        payload.append({"story_id": str(sid), "title": st.get("title", ""), "text": text})
+    if not payload:
+        return []
+    role = get_config().profile.owner.role
+    r = await llm.call("story_cards", {"role": role, "stories": payload}, session=session, run_id=run_id)
+    now = datetime.now(UTC)
+    out: list[Card] = []
+    seen: set[str] = set()
+    for c in r.output.cards:
+        src = texts.get(c.story_id)
+        if (
+            src is None
+            or c.story_id in seen
+            or not c.quote_span.strip()
+            or _norm(c.quote_span) not in _norm(src)
+        ):
+            continue  # unknown story, second card for a story, or an answer not grounded in the text
+        seen.add(c.story_id)
+        skill = await match_skill(session, titles[c.story_id])
+        card = Card(
+            skill_id=skill.id if skill else None,
+            source_type="story",
+            source_id=uuid.UUID(c.story_id),
+            type=c.type,
+            front=c.front,
+            back=c.back,
+            durability=c.durability,
+            expires_at=now + timedelta(days=CHURN_FACT_DAYS) if c.durability == "tool-specific" else None,
+            fsrs_state=CardState().to_dict(),
+            due_at=now,
+        )
+        session.add(card)
+        out.append(card)
+    await session.flush()
+    return out
+
+
 async def match_skill(session: AsyncSession, topic: str) -> Skill | None:
     kws = set(_kw(topic))
     best, score = None, 0
@@ -320,15 +387,19 @@ async def review_card(
 ) -> Card:
     state, due = review(CardState.from_dict(card.fsrs_state), rating, now)
     card.fsrs_state, card.due_at = state.to_dict(), due
+    seen_before = (
+        await session.execute(select(CardReview.id).where(CardReview.card_id == card.id).limit(1))
+    ).first() is not None
     session.add(CardReview(card_id=card.id, rating=rating, reviewed_at=now, elapsed_ms=elapsed_ms))
+    # Reviews move the card's skill a little (GOALS step 2): recalling it again (not the first sighting) +0.05,
+    # forgetting it -0.05. Small steps: a level is ~20 real recalls.
+    delta = (RECALL_STEP if rating >= 3 else -RECALL_STEP if rating == 1 else 0.0) if seen_before else 0.0
     if card.skill_id:
+        sk = await session.get(Skill, card.skill_id)
+        if sk is not None and delta:
+            sk.current_level = round(min(5.0, max(0.0, sk.current_level + delta)), 2)
         session.add(
-            SkillEvent(
-                skill_id=card.skill_id,
-                kind="card_retention",
-                delta=0.0 if rating > 1 else -0.0,
-                note=f"rating {rating}",
-            )
+            SkillEvent(skill_id=card.skill_id, kind="card_retention", delta=delta, note=f"rating {rating}")
         )
     await session.flush()
     return card

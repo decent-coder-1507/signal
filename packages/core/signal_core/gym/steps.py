@@ -21,6 +21,25 @@ async def step_gym_item(ctx: StepContext) -> dict[str, Any]:
     return {"skill": top["skill"], "explainer_id": str(ex.id), "cards": len(cards)}
 
 
+@step("brief_cards")
+async def step_brief_cards(ctx: StepContext) -> dict[str, Any]:
+    """Cards from the brief just built (GOALS step 2): one per story worth remembering."""
+    import uuid
+
+    from signal_core.db.models import Brief
+
+    bid = (ctx.outputs.get("assemble_brief") or {}).get("brief_id")
+    brief = await ctx.session.get(Brief, uuid.UUID(bid)) if bid else None
+    if brief is None:
+        return {"cards": 0}
+    from signal_core.llm.provider import BudgetExceeded, LLMError
+
+    try:
+        return {"cards": len(await gym.brief_cards(ctx.session, brief, ctx.run.id))}
+    except (LLMError, BudgetExceeded) as e:  # cards are a bonus: never degrade the brief run over them
+        return {"cards": 0, "skipped": str(e)[:200]}
+
+
 @step("cards_due_check")
 async def step_cards_due(ctx: StepContext) -> dict[str, Any]:
     return {"due": len(await gym.due_cards(ctx.session, ctx.now))}
