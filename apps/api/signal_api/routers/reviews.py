@@ -108,12 +108,12 @@ async def pdf(rid: uuid.UUID, _: CurrentUser, db: DB) -> Response:
 
     b = await _review(db, rid)
     _subject, html = render(b.kind, {"content": b.content})
-    import os
-
     from playwright.async_api import async_playwright
 
+    from signal_core.render.renderer import browser_channel
+
     async with async_playwright() as p:
-        browser = await p.chromium.launch(channel=None if os.environ.get("CI") else "chrome", headless=True)
+        browser = await p.chromium.launch(channel=browser_channel(), headless=True)
         page = await browser.new_page()
         await page.set_content(html, wait_until="load")
         data = await page.pdf(

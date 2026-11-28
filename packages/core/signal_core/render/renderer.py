@@ -18,6 +18,14 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 from signal_core.settings import REPO_ROOT, get_settings
 
 TEMPLATES = Path(__file__).parent / "templates"
+
+
+def browser_channel() -> str | None:
+    """Playwright browser channel: SIGNAL_RENDER_CHANNEL when set ("" = Playwright's bundled Chromium, used in the
+    containers), else the installed Google Chrome on a desktop (ADR-010). Shared by carousels and review PDFs."""
+    return os.environ.get("SIGNAL_RENDER_CHANNEL", "" if os.environ.get("CI") else "chrome") or None
+
+
 SIZES = {
     "carousel": (1080, 1350),
     "quote_card": (1080, 1350),
@@ -112,7 +120,7 @@ async def render(
     contrast_report = check_contrast(pal)
     out_dir.mkdir(parents=True, exist_ok=True)
     tpl = _env.get_template(f"{template}.html.j2")
-    channel = os.environ.get("SIGNAL_RENDER_CHANNEL", "" if os.environ.get("CI") else "chrome") or None
+    channel = browser_channel()
     pngs: list[Path] = []
     pages_html: list[str] = []
     min_font = 999.0
