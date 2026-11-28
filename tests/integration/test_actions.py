@@ -47,7 +47,7 @@ async def test_polling_is_off_and_actions_are_never_scheduled(seeded: AsyncSessi
 
 async def test_refresh_feeds_runs_and_records(client: httpx.AsyncClient, seeded: AsyncSession) -> None:
     listed = {a["action"]: a for a in (await client.get("/actions")).json()}
-    assert set(listed) == {"feeds", "newsletters", "x", "brief", "all"} and listed["feeds"]["last"] is None
+    assert set(listed) == {"feeds", "newsletters", "x", "brief", "all", "post"} and listed["feeds"]["last"] is None
     r = await client.post("/actions/feeds")
     assert r.status_code == 202 and r.json()["queued"]
     last = {a["action"]: a for a in (await client.get("/actions")).json()}["feeds"]["last"]

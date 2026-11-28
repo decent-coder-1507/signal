@@ -24,6 +24,7 @@ ACTIONS = {
     "x": "Add X posts",
     "brief": "Build brief now",
     "all": "Refresh everything + brief",
+    "post": "Draft a post for me",
 }
 STALE_RUN = timedelta(hours=1)  # a "running" run older than this died with its worker; don't let it block
 

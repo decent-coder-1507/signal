@@ -63,6 +63,7 @@ def load_step_modules() -> None:
         "signal_core.reviews.steps",
         "signal_core.ops.steps",
         "signal_core.notify.steps",
+        "signal_core.studio.steps",
         "signal_core.analytics.steps",
     ):
         try:

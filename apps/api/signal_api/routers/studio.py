@@ -294,6 +294,14 @@ async def published(did: uuid.UUID, body: PublishedIn, _: CurrentUser, db: DB) -
     return {"publication_id": str(pub.id), "draft": await draft_out(db, d)}
 
 
+@router.get("/studio/proposals")
+async def list_proposals(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
+    """Posts SIGNAL prepared for you (GOALS step 3) that aren't published yet."""
+    from signal_core.studio.pipeline import proposals
+
+    return await proposals(db)
+
+
 @router.get("/studio/board")
 async def board(_: CurrentUser, db: DB) -> dict[str, list[dict[str, Any]]]:
     cols: dict[str, list[dict[str, Any]]] = {
