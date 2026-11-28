@@ -5,7 +5,7 @@ OpenCLI commands in config/social.yaml (OpenCLI drives your already-logged-in Ch
 Bridge extension) and writes each result to data/inbox/social/<platform>/<stamp>-<job>.json, which the
 `social_inbox` sources ingest. No cookies or passwords are read, copied or stored. Nothing is ever posted.
 
-    python scripts/social_collect.py --register  # once: lets SIGNAL's "Fetch X & Instagram" button start it
+    python scripts/social_collect.py --register  # once: lets SIGNAL's "X" action button start it
     python scripts/social_collect.py --force     # one pass from the terminal
 
 Nothing runs on a schedule: a pass happens only when you click the button (or run it yourself).
@@ -144,7 +144,7 @@ MIN_GAP_S = 300  # a click within 5 min of the last pass returns the last result
 
 def register_link() -> None:
     """Register the signal-social:// link for this Windows user (HKCU, no admin, no background process).
-    SIGNAL's "Fetch X & Instagram" button opens it; Chrome asks once before opening the app. The URL itself is
+    SIGNAL's "X" action button opens it; Chrome asks once before opening the app. The URL itself is
     ignored, so a link cannot pass commands; the only effect is one read-only collection pass."""
     import winreg
 

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ArrowUpRight, Check, Flame, RefreshCw, Snowflake, Timer } from "lucide-react";
 import Link from "next/link";
+import { ActionsBar } from "@/components/actions-bar";
 import { CaptureBox } from "@/components/capture-box";
 import { InstallCard } from "@/components/in-app";
 import { PageTitle, useMe } from "@/components/shell";
@@ -63,6 +64,7 @@ export default function TodayPage() {
       <div className="mb-3.5 empty:hidden">
         <InstallCard />
       </div>
+      <ActionsBar />
       {today.isLoading && <p className="text-sm text-muted">Loading…</p>}
       {t && (
         <div className="grid grid-flow-row-dense grid-cols-2 gap-3.5 lg:grid-cols-4">
