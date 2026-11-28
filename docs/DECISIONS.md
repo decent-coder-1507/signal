@@ -197,3 +197,13 @@ The user wanted buttons instead of a scheduler, X beyond their follows, and no w
 
 ## ADR-034 · A brief is a mix of post types (2026-11-28)
 A preference exercise with the user split tech posts along three dimensions: **type** (launch, release, research, deep dive, tutorial, case study, benchmark, tool, tips, opinion, industry, funding, security incident, policy, career, hype), **topic**, and **depth/freshness**. The user wanted every type, all five goals (stay sharp, grow into the next role, find things to build, write publicly, spot market moves), and balanced depth and freshness — so filtering by type would lose value; ranking and mix matter. Implementation: enrichment labels each item's post type (`enrich_items` v2, same call, no extra cost); a story's type is its items' most common type; the brief takes at most 2 stories of one type (the best skipped ones fill a short day); engagement bait (`hype`) never takes a brief or quick-hit slot; the Brief shows a type badge per story.
+
+## ADR-036 · The brief ranks and labels; it doesn't hide (2026-11-29)
+The user wants to see everything SIGNAL collected and decide himself, guided by indicators. The brief is now one
+ranked list: SIGNAL's top picks first (5–7, labelled "Top pick", same selection rules as before), then **every other
+new story** with the **same full analysis** (summary, "why it matters to you", citations, type) and indicator badges —
+Low relevance, Hype, Wide lens, Close call — instead of being dropped or capped at 8 quick hits. Hype and wide-lens
+stories never take a top slot but are listed. Items the relevance filter dropped are listed at the bottom ("Judged
+off-topic") with source, relevance score, closest topic and a one-line Claude summary (fast tier, 40 per call, stored
+so it's never paid twice). Everything listed is marked shown, so the next brief brings only what's new. Cost: about
++25–30 insight calls per refresh for the extra stories, plus a few cheap summary calls.

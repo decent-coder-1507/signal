@@ -72,14 +72,37 @@ async def test_brief_has_at_most_7_diverse_stories_and_sections(seeded: AsyncSes
     assert b.rendered_md.startswith("# Daily Brief")
 
 
-async def test_wide_lens_stories_never_enter_the_brief(seeded: AsyncSession) -> None:
+async def test_wide_lens_is_never_a_top_story_but_is_listed_and_flagged(seeded: AsyncSession) -> None:
+    # ADR-036: rank and label, don't hide. The wide lens never takes a top slot, but you still see it, flagged.
     await prepare(seeded)
     best = (await seeded.execute(select(Story).order_by(Story.final_score.desc()).limit(1))).scalar_one()
     best.ring = "wide"
     await seeded.flush()
     b = await assemble(seeded, NOW + timedelta(hours=1))
-    shown = {s["story_id"] for s in b.content["stories"]} | {q["story_id"] for q in b.content["quick_hits"]}
-    assert str(best.id) not in shown
+    assert str(best.id) not in {s["story_id"] for s in b.content["stories"]}
+    listed = {m["story_id"]: m for m in b.content["more"]}
+    assert "wide" in listed[str(best.id)]["flags"]
+
+
+async def test_the_brief_shows_everything_new_once(seeded: AsyncSession) -> None:
+    await prepare(seeded)
+    b = await assemble(seeded, NOW + timedelta(hours=1))
+    since = datetime.fromisoformat(b.content["since"])  # a brief covers what's new in its window
+    q = select(Story).where(Story.status == "active", Story.final_score > -0.5, Story.last_updated >= since)
+    fresh = (await seeded.execute(q)).scalars().all()
+    listed = [s["story_id"] for s in b.content["stories"]] + [m["story_id"] for m in b.content["more"]]
+    assert (
+        len(listed) == len(set(listed)) == len(fresh)
+    )  # every story, each once: top stories or the ranked rest
+    scores = [m["score"] for m in b.content["more"]]
+    assert scores == sorted(scores, reverse=True)
+    assert all({"title", "one_line", "post_type", "flags", "sources"} <= set(m) for m in b.content["more"])
+    # Same full analysis as the top picks; only the label differs (ADR-036).
+    assert all(m["why_you"] and m["citations"] and m["top_pick"] is False for m in b.content["more"])
+    assert all(c["top_pick"] is True for c in b.content["stories"])
+    assert b.content["stats"]["stories_listed"] == len(listed)
+    again = await assemble(seeded, NOW + timedelta(hours=2))  # nothing new since: nothing repeated
+    assert not again.content["stories"] and not again.content["more"]
 
 
 async def test_second_brief_is_quiet_day_not_repeats(seeded: AsyncSession) -> None:
@@ -255,3 +278,14 @@ async def test_a_thin_day_is_filled_with_labelled_near_misses(seeded: AsyncSessi
     b = await assemble(seeded, NOW + timedelta(hours=1))
     stories = b.content["stories"]
     assert len(stories) >= 5 and all(s["near_miss"] for s in stories)
+
+
+async def test_off_topic_items_are_listed_with_a_summary(seeded: AsyncSession) -> None:
+    from signal_core.db.models import Item
+
+    await prepare(seeded)
+    dropped = (await seeded.execute(select(Item).where(Item.status == "prefiltered_out"))).scalars().all()
+    b = await assemble(seeded, NOW + timedelta(hours=1))
+    listed = {f["item_id"]: f for f in b.content["filtered"]}
+    assert len(listed) == len(dropped)
+    assert all(f["summary"] and f["source"] and "relevance" in f for f in listed.values())

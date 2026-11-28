@@ -453,7 +453,18 @@ class CareerMapOut(Out):
     market_note: str = Field(description="3-5 sentences on what's in demand now, only from the postings")
 
 
-register(LearnNextOut, ExplainerOut, MoatRadarOut, StoryCardsOut, CareerMapOut)
+class ItemLine(Out):
+    item_id: str
+    summary_1line: str = Field(description="<= 25 words, factual, only from the item's title and text")
+
+
+class ItemLinesOut(Out):
+    """offtopic_summaries: one line per item the relevance filter dropped, so the reader can judge it (ADR-036)."""
+
+    items: list[ItemLine]
+
+
+register(LearnNextOut, ExplainerOut, MoatRadarOut, StoryCardsOut, CareerMapOut, ItemLinesOut)
 
 
 class ReviewSummaryOut(Out):

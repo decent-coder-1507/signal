@@ -940,6 +940,16 @@ def learn_next(inputs: dict[str, Any]) -> dict[str, Any]:
     return {"items": items, "ignore": ["Framework-of-the-week releases", "Leaderboard drama"]}
 
 
+@mock_generator("offtopic_summaries")
+def offtopic_summaries(inputs: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "items": [
+            {"item_id": it["item_id"], "summary_1line": " ".join((it.get("title") or "").split()[:25])}
+            for it in inputs["items"]
+        ]
+    }
+
+
 @mock_generator("career_map")
 def career_map(inputs: dict[str, Any]) -> dict[str, Any]:
     """Counts each listed skill's words in the postings; the quote is the first posting sentence that mentions it."""

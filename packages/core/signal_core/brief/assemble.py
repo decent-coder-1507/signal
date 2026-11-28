@@ -76,6 +76,119 @@ def _card(s: Story, ins: StoryInsight | None, update: bool, exploration: bool = 
     }
 
 
+MAX_MORE = 200  # "everything else" list cap (a very busy day); far above a normal day's count
+MAX_FILTERED = 300
+
+
+async def story_one_liners(session: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """A one-line summary per story from its first enriched item (no AI call): for the "everything else" list."""
+    from signal_core.db.models import ItemEnrichment, StoryItem
+
+    if not ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(StoryItem.story_id, ItemEnrichment.summary_1line)
+            .join(ItemEnrichment, ItemEnrichment.item_id == StoryItem.item_id)
+            .where(StoryItem.story_id.in_(ids))
+        )
+    ).all()
+    out: dict[uuid.UUID, str] = {}
+    for sid, line in rows:
+        if line and sid not in out:
+            out[sid] = line
+    return out
+
+
+async def story_sizes(session: AsyncSession, ids: list[uuid.UUID]) -> dict[uuid.UUID, int]:
+    from signal_core.db.models import StoryItem
+
+    if not ids:
+        return {}
+    rows = (
+        await session.execute(
+            select(StoryItem.story_id, func.count())
+            .where(StoryItem.story_id.in_(ids))
+            .group_by(StoryItem.story_id)
+        )
+    ).all()
+    return {sid: int(n) for sid, n in rows}
+
+
+async def last_brief_at(session: AsyncSession, now: datetime) -> datetime | None:
+    return (
+        await session.execute(
+            select(func.max(Brief.created_at)).where(Brief.created_at < now, Brief.kind != "weekly")
+        )
+    ).scalar()
+
+
+async def filtered_since(session: AsyncSession, since: datetime) -> list[dict[str, Any]]:
+    """Items the relevance filter dropped since the last brief, best first, with source and score. Not hidden: you
+    see what was judged off-topic and can open any of it (ADR-036)."""
+    from signal_core.db.models import Item, Source
+
+    rows = (
+        await session.execute(
+            select(Item, Source.name)
+            .join(Source, Source.id == Item.source_id)
+            .where(Item.status == "prefiltered_out", Item.fetched_at >= since)
+            .order_by(desc(Item.prefilter_score))
+            .limit(MAX_FILTERED)
+        )
+    ).all()
+    return [
+        {
+            "item_id": str(i.id),
+            "title": i.title,
+            "url": i.canonical_url,
+            "source": name,
+            "relevance": round(float(i.prefilter_score or 0.0), 2),
+            "closest_topic": ((i.signal_meta or {}).get("prefilter") or {}).get("best"),
+        }
+        for i, name in rows
+    ]
+
+
+OFFTOPIC_BATCH = 40  # items per cheap summary call
+
+
+async def summarise_filtered(
+    session: AsyncSession, filtered: list[dict[str, Any]], run_id: uuid.UUID | None = None
+) -> None:
+    """A one-line Claude summary for each off-topic item (fast tier, 40 per call), stored on the item so it's never
+    paid for twice. A failed call leaves those items with their title only; the brief still builds."""
+    from signal_core.db.models import Item
+
+    todo = []
+    for f in filtered:
+        it = await session.get(Item, uuid.UUID(f["item_id"]))
+        if it is None:
+            continue
+        line = (it.signal_meta or {}).get("summary_1line")
+        if line:
+            f["summary"] = line
+        else:
+            todo.append((f, it))
+    for k in range(0, len(todo), OFFTOPIC_BATCH):
+        batch = todo[k : k + OFFTOPIC_BATCH]
+        payload = [
+            {"item_id": str(it.id), "title": it.title, "text": " ".join((it.text or "").split()[:120])}
+            for _f, it in batch
+        ]
+        try:
+            r = await llm.call("offtopic_summaries", {"items": payload}, session=session, run_id=run_id)
+        except (LLMError, BudgetExceeded):
+            return
+        got = {x.item_id: x.summary_1line.strip() for x in r.output.items}
+        for f, it in batch:
+            line = got.get(str(it.id))
+            if line:
+                it.signal_meta = {**(it.signal_meta or {}), "summary_1line": line}
+                f["summary"] = line
+    await session.flush()
+
+
 MAX_PER_TYPE = 2  # the brief is a mix: at most this many stories of one post type (ADR-034)
 
 
@@ -145,7 +258,6 @@ async def assemble(
                     Story.status == "active",
                     Story.last_updated >= since,
                     Story.final_score > -0.5,
-                    Story.ring != "wide",  # wide lens: separate feed, never mixed into the core brief (§6.1)
                 )
                 .order_by(desc(Story.final_score))
             )
@@ -158,7 +270,9 @@ async def assemble(
     types = await story_types(session, [s.id for s in pool])
 
     def fresh(s: Story) -> bool:
-        return (not s.last_shown_at or is_update(s)) and types.get(s.id) != "hype"  # bait never takes a slot
+        # Top-story candidates only: bait and the wide lens never take a top slot. They are NOT hidden: every other
+        # story is listed below the top stories with its indicators (ADR-036: rank and label, don't filter).
+        return (not s.last_shown_at or is_update(s)) and types.get(s.id) != "hype" and s.ring != "wide"
 
     eligible = [s for s in pool if s.final_score >= min_score and fresh(s)]
     near_miss: set[uuid.UUID] = set()
@@ -188,6 +302,8 @@ async def assemble(
                 for s in pool
                 if s not in top
                 and not s.last_shown_at
+                and s.ring != "wide"
+                and types.get(s.id) != "hype"
                 and s.final_score >= min_score * 0.8
                 and not (set(s.topics or []) & covered)
             ),
@@ -215,23 +331,49 @@ async def assemble(
                 **_card(s, ins, is_update(s), s is exploration),
                 "post_type": types.get(s.id, "other"),
                 "near_miss": s.id in near_miss,
+                "top_pick": True,  # SIGNAL's ranking: shown first, with a "Top pick" label
             }
         )
 
-    rest = [s for s in pool if s not in top and not s.last_shown_at and types.get(s.id) != "hype"][
-        : cfg.profile.brief.quick_hits
-    ]
-    quick = []
+    # Every other new story gets the same full analysis as the top picks (ADR-036): SIGNAL ranks and labels,
+    # you decide. Only the "Top pick" label differs.
+    rest = [s for s in pool if s not in top and (not s.last_shown_at or is_update(s))][:MAX_MORE]
+    missing_rest = [s for s in rest if needs_insight(s, await latest_insight(session, s.id))]
+    if missing_rest:
+        await generate_insights(session, missing_rest, run_id)
+        await session.flush()
+    lines = await story_one_liners(session, [s.id for s in rest])
+    sizes = await story_sizes(session, [s.id for s in rest])
+    floor = min_score - cfg.profile.brief.near_miss_margin
+    more = []
     for s in rest:
         ins = await latest_insight(session, s.id)
-        quick.append(
+        if ins is None:
+            ins = await degraded_insight(session, s)
+        t = types.get(s.id, "other")
+        more.append(
             {
-                "story_id": str(s.id),
-                "title": s.title,
-                "ring": s.ring,
-                "one_line": (first_sentence(ins.what_happened) if ins else s.title),
+                **_card(s, ins, is_update(s), False),
+                "top_pick": False,
+                "one_line": first_sentence(ins.what_happened) if ins.what_happened else lines.get(s.id, ""),
+                "score": round(float(s.final_score), 2),
+                "post_type": t,
+                "sources": sizes.get(s.id, 1),
+                "flags": [
+                    f
+                    for f, on in (
+                        ("hype", t == "hype"),
+                        ("wide", s.ring == "wide"),
+                        ("close_call", floor <= s.final_score < min_score),
+                        ("low_relevance", s.final_score < floor),
+                    )
+                    if on
+                ],
             }
         )
+    quick = more[: cfg.profile.brief.quick_hits]  # compat: Today's preview and older clients
+    filtered = await filtered_since(session, await last_brief_at(session, now) or since)
+    await summarise_filtered(session, filtered, run_id)
 
     titles = [c["title"] for c in cards]
     topline = None
@@ -313,6 +455,8 @@ async def assemble(
         "build_spark": spark,
         "learn": learn,
         "quick_hits": quick,
+        "more": more,  # every other new story, ranked, with indicators
+        "filtered": filtered,  # items the relevance filter judged off-topic since the last brief
         "watches": watches,
         "cards_due": int(cards_due),
         "quiet": quiet,
@@ -320,7 +464,12 @@ async def assemble(
         "since": since.isoformat(),
         "generated_at": now.isoformat(),
         # Provenance ("How this brief was made"): what the selection saw, before MMR picked the top stories.
-        "stats": {"stories_considered": len(pool), "stories_eligible": len(eligible)},
+        "stats": {
+            "stories_considered": len(pool),
+            "stories_eligible": len(eligible),
+            "stories_listed": len(cards) + len(more),
+            "filtered_listed": len(filtered),
+        },
     }
     brief = Brief(
         routine_run_id=run_id,
@@ -333,7 +482,7 @@ async def assemble(
     )
     session.add(brief)
     await session.flush()
-    for s in top:
+    for s in [*top, *rest]:  # everything listed was shown: the next brief brings only what's new
         s.last_shown_at = now
     for h, _w, _s in hits:
         h.in_brief_id = brief.id
@@ -392,8 +541,15 @@ def render_md(c: dict[str, Any]) -> str:
         lines += [f"## {i}. {s['title']}", f"_{badges}_", "", s["one_line"], ""]
         if s.get("why_you"):
             lines += [f"**Why it matters to you:** {s['why_you']}", ""]
-    if c.get("quick_hits"):
-        lines += ["## Quick hits", *[f"- {q['title']}" for q in c["quick_hits"]], ""]
+    more = c.get("more") or c.get("quick_hits") or []
+    if more:
+        lines += ["## Everything else", *[f"- {q['title']}" for q in more], ""]
+    if c.get("filtered"):
+        lines += [
+            f"## Judged off-topic ({len(c['filtered'])})",
+            *[f"- {f['title']} ({f['source']})" for f in c["filtered"]],
+            "",
+        ]
     if c.get("watches"):
         lines += ["## Watches triggered", *[f"- {w['watch']}: {w['title']}" for w in c["watches"]], ""]
     lines.append(f"Cards due: {c['cards_due']}")
