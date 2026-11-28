@@ -141,7 +141,8 @@ async def filtered_since(session: AsyncSession, since: datetime) -> list[dict[st
         {
             "item_id": str(i.id),
             "title": i.title,
-            "url": i.canonical_url,
+            # Only http(s) is ever linked (email items have mid: ids; anything else is blanked).
+            "url": i.canonical_url if (i.canonical_url or "").startswith(("http://", "https://")) else "",
             "source": name,
             "relevance": round(float(i.prefilter_score or 0.0), 2),
             "closest_topic": ((i.signal_meta or {}).get("prefilter") or {}).get("best"),

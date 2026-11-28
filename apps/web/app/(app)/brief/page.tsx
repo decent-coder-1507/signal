@@ -313,9 +313,13 @@ function BriefView({ brief }: { brief: Brief }) {
           <ul className="mt-2 space-y-2 text-sm">
             {c.filtered?.map((f) => (
               <li key={f.item_id}>
-                <a href={f.url} target="_blank" rel="noreferrer" className="font-medium hover:underline">
-                  {f.title}
-                </a>
+                {safeHref(f.url) ? (
+                  <a href={safeHref(f.url)} target="_blank" rel="noreferrer" className="font-medium hover:underline">
+                    {f.title}
+                  </a>
+                ) : (
+                  <span className="font-medium">{f.title}</span>
+                )}
                 <span className="ml-1.5 text-xs text-muted">
                   · {f.source} · relevance {f.relevance.toFixed(2)}
                   {f.closest_topic ? ` · near ${f.closest_topic}` : ""}
@@ -367,6 +371,16 @@ const HINTS: [string, string][] = [
   ["l", "learn"],
   ["x", "skip"],
 ];
+
+/** Only http(s) URLs become links (defence in depth: ingestion already stores only http(s) and email ids). */
+function safeHref(u: string | null | undefined): string | undefined {
+  try {
+    const p = new URL(u ?? "");
+    return p.protocol === "http:" || p.protocol === "https:" ? p.href : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 function StoryCardView({
   story: s,
