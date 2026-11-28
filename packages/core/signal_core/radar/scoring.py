@@ -25,6 +25,7 @@ from signal_core.logging import get_logger
 from signal_core.radar.preference import effective_weight, learned_scores
 
 log = get_logger("scoring")
+JUDGE_BATCH = 15  # stories per relevance_judge call
 TIER_W = {1: 1.0, 2: 0.8, 3: 0.5}
 TIER_CRED = {1: 1.0, 2: 0.75, 3: 0.45}
 DURABILITY = {"fundamental": 1.0, "trend": 0.6, "churn": 0.2}
@@ -282,22 +283,47 @@ async def _judge(
     members: dict[uuid.UUID, list[dict[str, Any]]],
     run_id: uuid.UUID | None,
 ) -> None:
+    """JUDGE_BATCH stories per Claude call, calls in parallel (bounded by the runner's concurrency), each on its own
+    session for the ledger. A failed batch keeps those stories' deterministic scores; the others still count."""
+    import asyncio
+
+    from signal_core.db.session import session_scope
+    from signal_core.settings import get_settings
+
     topics = [t["name"] for ring in (prof.topics or {}).values() for t in ring]
     pinfo = {"role": prof.role, "goals": prof.goals, "stack": prof.stack, "topics": topics}
-    for s in stories:
-        summaries = [m["summary_1line"] or m["title"] for m in members.get(s.id, [])][:5]
-        try:
-            r = await llm.call(
-                "relevance_judge",
-                {"profile": pinfo, "story": {"title": s.title, "summaries": summaries}},
-                session=session,
-                run_id=run_id,
+    by_id = {str(s.id): s for s in stories}
+    batches = [stories[k : k + JUDGE_BATCH] for k in range(0, len(stories), JUDGE_BATCH)]
+    slots = asyncio.Semaphore(max(1, get_settings().runner_concurrency))
+
+    async def judge(batch: list[Story]) -> Any:
+        payload = [
+            {
+                "story_id": str(s.id),
+                "title": s.title,
+                "summaries": [m["summary_1line"] or m["title"] for m in members.get(s.id, [])][:5],
+            }
+            for s in batch
+        ]
+        async with slots, session_scope() as s2:
+            return await llm.call(
+                "relevance_judge", {"profile": pinfo, "stories": payload}, session=s2, run_id=run_id
             )
-        except (LLMError, BudgetExceeded) as e:
-            log.warning("judge_skipped", story=str(s.id), error=str(e))
-            return  # keep deterministic scores (degraded but functional)
-        s.scores = {**(s.scores or {}), "judge": r.output.model_dump()}
-        s.durability = r.output.durability
+
+    results = await asyncio.gather(*(judge(b) for b in batches), return_exceptions=True)
+    for res in results:
+        if isinstance(res, (LLMError, BudgetExceeded)):
+            log.warning("judge_batch_skipped", error=str(res))
+            continue  # those stories keep deterministic scores (degraded but functional)
+        if isinstance(res, BaseException):
+            raise res
+        for out in res.output.stories:
+            st = by_id.get(out.story_id)
+            if st is None:  # hallucinated id
+                continue
+            verdict = out.model_dump(exclude={"story_id"})
+            st.scores = {**(st.scores or {}), "judge": verdict}
+            st.durability = out.durability
     await session.flush()
 
 

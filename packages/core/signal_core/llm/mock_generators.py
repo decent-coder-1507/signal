@@ -273,6 +273,13 @@ def story_insight(inputs: dict[str, Any]) -> dict[str, Any]:
 # ---------------- P3 / title / tiebreak ----------------
 @mock_generator("relevance_judge")
 def relevance_judge(inputs: dict[str, Any]) -> dict[str, Any]:
+    if "stories" in inputs:  # v2: a batch of stories per call
+        return {
+            "stories": [
+                {"story_id": st["story_id"], **relevance_judge({"profile": inputs["profile"], "story": st})}
+                for st in inputs["stories"]
+            ]
+        }
     prof, story = inputs["profile"], inputs["story"]
     blob = (story["title"] + " " + " ".join(story["summaries"])).lower()
     topics = [

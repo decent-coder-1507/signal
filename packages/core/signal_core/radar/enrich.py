@@ -25,7 +25,7 @@ from signal_core.truth import validate_key_facts
 
 log = get_logger("enrich")
 BATCH = 15
-TEXT_WORDS = 1500
+TEXT_WORDS = 700  # the lead carries the facts; half the input makes each call ~2x faster (ADR-035)
 BATCH_MAX = (
     25  # short items (posts, release notes) share a call up to this many; bounded by the reply's token cap
 )

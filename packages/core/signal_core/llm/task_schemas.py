@@ -48,7 +48,7 @@ class Entities(Out):
 class ItemEnrichmentOut(Out):
     item_id: str
     summary_1line: str = Field(description="≤ 25 words, factual, no hype words")
-    summary_short: str = Field(description="3–5 sentences")
+    summary_short: str = Field(description="2–3 sentences")
     key_facts: list[KeyFact] = []
     entities: Entities = Entities()
     topics: list[str] = []
@@ -105,6 +105,16 @@ class StoryJudgeOut(Out):
     content_potential: float = Field(0.5, ge=0, le=1)
     build_potential: float = Field(0.3, ge=0, le=1)
     learn_potential: float = Field(0.3, ge=0, le=1)
+
+
+class StoryJudgeItem(StoryJudgeOut):
+    story_id: str
+
+
+class StoryJudgeBatch(Out):
+    """relevance_judge v2: several stories per call (one call per story was 80 calls a refresh)."""
+
+    stories: list[StoryJudgeItem]
 
 
 class StoryTitleOut(Out):
@@ -320,6 +330,7 @@ register(
     EnrichBatch,
     StoryInsightOut,
     StoryJudgeOut,
+    StoryJudgeBatch,
     StoryTitleOut,
     TieBreakOut,
     BriefToplineOut,
