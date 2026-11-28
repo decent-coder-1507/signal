@@ -26,6 +26,10 @@ from signal_core.truth import validate_key_facts
 log = get_logger("enrich")
 BATCH = 15
 TEXT_WORDS = 1500
+BATCH_MAX = (
+    25  # short items (posts, release notes) share a call up to this many; bounded by the reply's token cap
+)
+BATCH_WORDS = BATCH * TEXT_WORDS  # one call carries at most the text of BATCH full-length articles
 ENTITY_TYPES = {
     "companies": "company",
     "people": "person",
@@ -44,18 +48,47 @@ class EnrichStats:
     batches: int = 0
 
 
+def make_batches(items: list[Item]) -> list[list[Item]]:
+    """Pack items into Claude calls by size, not count: up to BATCH full articles, or up to BATCH_MAX short
+    items (an X post is ~40 words), in order. Fewer `claude -p` calls for the same input (each call has a fixed
+    overhead in time and subscription usage), and long articles still get the same room as before."""
+    batches: list[list[Item]] = []
+    cur: list[Item] = []
+    words = 0
+    for i in items:
+        w = min(len((i.text or i.title).split()), TEXT_WORDS) + len(i.title.split())
+        if cur and (len(cur) >= BATCH_MAX or words + w > BATCH_WORDS):
+            batches.append(cur)
+            cur, words = [], 0
+        cur.append(i)
+        words += w
+    if cur:
+        batches.append(cur)
+    return batches
+
+
 def _clip(text: str, words: int = TEXT_WORDS) -> str:
     w = text.split()
     return " ".join(w[:words])
 
 
 async def pending_items(session: AsyncSession, limit: int = 300, now: datetime | None = None) -> list[Item]:
-    """Captures first, then the last 48 h (what the next brief needs), then by prefilter score."""
-    fresh = Item.published_at >= (now or datetime.now(UTC)) - timedelta(hours=48)
+    """Captures first, then the last 48 h (what the next brief needs), then by prefilter score.
+
+    Items older than `enrich_max_age_hours` are never enriched (captures always are): a brief looks back 36 h
+    (60 h in catch-up), so enriching a weeks-old backlog spends Claude calls on news no brief can show."""
+    now = now or datetime.now(UTC)
+    fresh = Item.published_at >= now - timedelta(hours=48)
+    recent = Item.published_at >= now - timedelta(hours=get_config().scoring.enrich_max_age_hours)
     q = (
         select(Item)
         .outerjoin(ItemEnrichment, ItemEnrichment.item_id == Item.id)
-        .where(Item.status == "new", Item.prefilter_score.is_not(None), ItemEnrichment.id.is_(None))
+        .where(
+            Item.status == "new",
+            Item.prefilter_score.is_not(None),
+            ItemEnrichment.id.is_(None),
+            Item.is_capture.is_(True) | recent,
+        )
         .order_by(Item.is_capture.desc(), fresh.desc().nulls_last(), Item.prefilter_score.desc().nulls_last())
         .limit(limit)
     )
@@ -109,7 +142,7 @@ async def enrich_pending(
     limit: int = 300,
     items: list[Item] | None = None,
 ) -> EnrichStats:
-    """Enrich pending items (or exactly `items`, used by the benchmark builder) in batches of BATCH."""
+    """Enrich pending items (or exactly `items`, used by the benchmark builder) in size-packed batches."""
     st = EnrichStats()
     items = await pending_items(session, limit, now) if items is None else items
     if not items:
@@ -117,7 +150,7 @@ async def enrich_pending(
     topics = enrich_topics()
     sources = {s.id: s for s in (await session.execute(select(Source))).scalars()}
     by_id = {str(i.id): i for i in items}
-    batches = [items[k : k + BATCH] for k in range(0, len(items), BATCH)]
+    batches = make_batches(items)
 
     # Bound the fan-out to the runner's parallelism: a task takes a DB connection only while it holds a
     # Claude slot (unbounded gather held one connection per pending batch and exhausted the pool).

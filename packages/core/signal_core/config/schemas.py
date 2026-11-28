@@ -209,6 +209,7 @@ class ScoringCfg(Strict):
     mmr_lambda: float = Field(0.7, ge=0, le=1)
     novelty_window_days: int = 14
     insight_top_n: int = 25
+    enrich_max_age_hours: int = Field(96, ge=12)  # older items are never enriched (no brief can show them)
     llm_relevance_top_n: int = 60
     exploration_slot: bool = True
     feedback_max_weight_shift_per_month: float = 0.2

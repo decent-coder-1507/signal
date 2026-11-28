@@ -406,7 +406,7 @@ async def enrich() -> dict[str, Any]:
     """Run the real enrich_items task on every benchmark item: LLM calls run in parallel to pre-warm the cache,
     then enrich_pending applies them in order (cache hits) with the product's validators."""
     from signal_core.radar.cluster import entity_tags
-    from signal_core.radar.enrich import BATCH, enrich_inputs, enrich_pending, enrich_topics
+    from signal_core.radar.enrich import enrich_inputs, enrich_pending, enrich_topics, make_batches
 
     guard_db()
     bench = load()
@@ -422,7 +422,7 @@ async def enrich() -> dict[str, Any]:
         items.sort(key=lambda i: str(i.id))
         sources = {x.id: x for x in (await s.execute(select(Source))).scalars()}
         topics = enrich_topics()
-        payloads = [enrich_inputs(items[k : k + BATCH], sources, topics) for k in range(0, len(items), BATCH)]
+        payloads = [enrich_inputs(b, sources, topics) for b in make_batches(items)]
 
     async def warm(p: dict[str, Any]) -> None:
         try:

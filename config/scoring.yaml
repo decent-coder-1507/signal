@@ -29,6 +29,7 @@ adjacent_tech_relevance_min: 0.6
 mmr_lambda: 0.7
 novelty_window_days: 14
 insight_top_n: 25
+enrich_max_age_hours: 96   # never spend Claude on items older than 4 days (the brief looks back 36-60 h)
 llm_relevance_top_n: 60
 exploration_slot: true
 feedback_max_weight_shift_per_month: 0.2
