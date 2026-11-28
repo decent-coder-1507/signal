@@ -274,7 +274,7 @@ function BriefView({ brief }: { brief: Brief }) {
       </div>
 
       {c.quick_hits.length > 0 && (
-        <details className="group mt-3.5 bento p-5">
+        <details open className="group mt-3.5 bento p-5">
           <summary className="card-title flex cursor-pointer list-none items-center justify-between">
             Quick hits ({c.quick_hits.length})
             <ChevronDown size={16} className="transition-transform group-open:rotate-180" aria-hidden />
@@ -378,6 +378,7 @@ function StoryCardView({
             exploration={s.exploration}
             degraded={s.degraded}
             postType={s.post_type}
+            nearMiss={s.near_miss}
           />
         </div>
         {idx.size > 0 && <span className="hidden shrink-0 font-mono text-[11px] text-muted sm:inline">{idx.size} src</span>}

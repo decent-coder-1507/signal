@@ -27,6 +27,7 @@ export type BriefStory = {
   uncertainty: string[];
   exploration: boolean;
   post_type?: string;
+  near_miss?: boolean;
   citations: Citation[];
   degraded: boolean;
 };

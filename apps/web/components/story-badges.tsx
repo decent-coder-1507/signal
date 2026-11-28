@@ -9,6 +9,7 @@ export function StoryBadges({
   exploration,
   degraded,
   postType,
+  nearMiss,
 }: {
   ring: string;
   update?: boolean;
@@ -17,6 +18,7 @@ export function StoryBadges({
   exploration?: boolean;
   degraded?: boolean;
   postType?: string | null;
+  nearMiss?: boolean;
 }) {
   return (
     <div className="flex flex-wrap gap-1">
@@ -35,6 +37,11 @@ export function StoryBadges({
       {durability && (
         <Badge tone="muted" title="Durability">
           {DURABILITY[durability] ?? durability}
+        </Badge>
+      )}
+      {nearMiss && (
+        <Badge tone="muted" title="Scored just under the bar; added so a thin day still gets a full brief">
+          Close call
         </Badge>
       )}
       {exploration && (
