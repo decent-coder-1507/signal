@@ -65,11 +65,13 @@ def parse_output(out: str) -> tuple[list[dict[str, Any]] | None, dict[str, Any] 
 
 def run_job(opencli: str, job: dict[str, Any], now: datetime, profile: str) -> dict[str, Any]:
     # Pinned to one Chrome profile: OpenCLI never reads any other profile on this laptop.
+    # "{since}" in a search query becomes the date 3 days ago, so searches return recent posts only.
+    since = (now - timedelta(days=3)).strftime("%Y-%m-%d")
     cmd = [
         opencli,
         "--profile",
         profile,
-        *[str(a) for a in job["args"]],
+        *[str(a).replace("{since}", since) for a in job["args"]],
         "-f",
         "json",
         "--window",

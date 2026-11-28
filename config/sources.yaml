@@ -67,5 +67,4 @@ sources:
   - {type: x, name: X lists, enabled: false, tier: 3, ring: core, fetch_every: 2h, terms_note: "official API only; paid; default off — forward to Telegram instead"}
   - {type: email_in, name: Newsletters inbox, enabled: false, tier: 2, ring: core, fetch_every: 30m, terms_note: "read-only IMAP on one newsletter-only Gmail label (SIGNAL_IMAP_URL); the inbox is never opened"}
   - {type: social_inbox, name: X (your timeline & bookmarks), platform: x, tier: 3, ring: core, fetch_every: 30m, terms_note: "read from your own Chrome via OpenCLI on this laptop (scripts/social_collect.py); low volume, never posts"}
-  - {type: social_inbox, name: Instagram (your saved posts & creators), platform: instagram, tier: 3, ring: core, fetch_every: 30m, terms_note: "read from your own Chrome via OpenCLI on this laptop (scripts/social_collect.py); low volume, never posts"}
   - {type: capture, name: Manual capture, tier: 2, ring: core, fetch_every: 1d}

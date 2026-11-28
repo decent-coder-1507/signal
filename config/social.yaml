@@ -1,13 +1,19 @@
-# Host-side social collector (ADR-032): when you click Fetch X & Instagram, scripts/social_collect.py runs these OpenCLI commands against YOUR
-# logged-in Chrome on this laptop and drops the JSON where the social_inbox sources read it.
-# Read-only commands only. Keep volumes low: this is your own account, read the way you would read it.
-chrome_profile: srijoy    # OpenCLI alias of the Chrome profile signed in to X/Instagram/Gmail (opencli profile list)
+# Host-side X collector (ADR-032): when you click "Fetch X", scripts/social_collect.py runs these read-only
+# OpenCLI commands against YOUR logged-in Chrome on this laptop and drops the JSON where the X source reads it.
+# Beyond your follows: X's algorithmic feed re-ranked by engagement, and top posts on your core tech topics.
+# Quality filters are X's own search operators (min_faves, lang, no retweets/replies); SIGNAL's relevance
+# prefilter then drops off-topic posts before any Claude call, so a wider net costs no AI credits.
+chrome_profile: srijoy    # OpenCLI alias of the Chrome profile signed in to X (opencli profile list)
 quiet_hours: [1, 7]       # local (IST) hours [from, to) with no collection when run without --force
-pause_between_s: 20       # gap between commands, so the reads look like a person, not a scraper
+pause_between_s: 12       # gap between commands, so the reads look like a person, not a scraper
 keep_days: 3              # drops older than this are pruned (items are already in SIGNAL by then)
 jobs:
   - {name: following, platform: x, args: [twitter, timeline, --type, following, --limit, "40"]}
+  - {name: for-you, platform: x, args: [twitter, timeline, --type, for-you, --limit, "60", --top-by-engagement, "25"]}
   - {name: bookmarks, platform: x, args: [twitter, bookmarks, --limit, "20"]}
-  - {name: saved, platform: instagram, args: [instagram, saved, --limit, "20"]}
-# Instagram has no home-feed command: add the creators you follow for tools and techniques, e.g.
-#  - {name: creator-someone, platform: instagram, args: [instagram, user, someone, --limit, "6"]}
+  # Top posts on your core topics (config/profile.yaml): last few days, real engagement, English, no RTs/replies.
+  - {name: s-agents, platform: x, args: [twitter, search, "(AI agents OR agentic OR \"coding agent\") min_faves:200 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "15"]}
+  - {name: s-claude-code, platform: x, args: [twitter, search, "(\"Claude Code\" OR Codex OR Cursor OR MCP) min_faves:150 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "15"]}
+  - {name: s-llm, platform: x, args: [twitter, search, "(LLM OR \"open weights\" OR \"new model\" OR benchmark OR evals) min_faves:300 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "15"]}
+  - {name: s-rag-infra, platform: x, args: [twitter, search, "(RAG OR \"vector search\" OR inference OR vLLM OR \"context engineering\") min_faves:100 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "15"]}
+  - {name: s-ai-security, platform: x, args: [twitter, search, "(\"prompt injection\" OR \"AI security\" OR \"agent security\" OR jailbreak) min_faves:50 lang:en -filter:replies -filter:nativeretweets since:{since}", --limit, "12"]}
