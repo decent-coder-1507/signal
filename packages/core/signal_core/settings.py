@@ -17,6 +17,16 @@ PLACEHOLDER_PASSWORDS = {"change-me-now"}
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_prefix="SIGNAL_", env_file=str(REPO_ROOT / ".env"), extra="ignore")
 
+    @model_validator(mode="before")
+    @classmethod
+    def _drop_comment_values(cls, data: object) -> object:
+        """Docker Compose's env_file turns `SIGNAL_X=      # note` into the value "# note" (an empty value followed
+        by an inline comment). Treat any value that starts with '#' as unset, so a placeholder line from
+        .env.example never poses as a real URL or secret (28 Nov: SIGNAL_IMAP_URL was "# imaps://user:pass@…")."""
+        if isinstance(data, dict):
+            return {k: v for k, v in data.items() if not (isinstance(v, str) and v.lstrip().startswith("#"))}
+        return data
+
     mode: Literal["mock", "live"] = "mock"
     env: Literal["dev", "test", "prod"] = "dev"
     database_url: str = "postgresql+asyncpg://signal:signal@localhost:5442/signal"

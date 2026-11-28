@@ -78,3 +78,13 @@ def test_live_mode_refuses_placeholder_secrets(monkeypatch: pytest.MonkeyPatch) 
     assert (
         Settings(mode="mock", _env_file=None).secret_key == "dev-insecure-change-me"
     )  # mock may use defaults
+
+
+def test_env_placeholder_comment_is_not_a_value(monkeypatch: pytest.MonkeyPatch) -> None:
+    # Compose passes `SIGNAL_IMAP_URL=   # imaps://user:pass@…` through as "# imaps://user:pass@…".
+    from signal_core.settings import Settings
+
+    monkeypatch.setenv("SIGNAL_IMAP_URL", "# imaps://user:pass@imap.example.com/INBOX for newsletters")
+    monkeypatch.setenv("SIGNAL_SMTP_URL", "smtp://u:p@mail.example.com:587")
+    s = Settings(_env_file=None)  # type: ignore[call-arg]
+    assert s.imap_url is None and s.smtp_url == "smtp://u:p@mail.example.com:587"
