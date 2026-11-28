@@ -1,7 +1,7 @@
 routines:
   # Fetching is on demand (the action buttons on Today): no 30-minute polling. Re-enable here or in Settings.
   - {name: continuous_ingest, cron: "*/30 * * * *", steps: [ingest_due_sources], channels: [], enabled: false}
-  - {name: daily_brief, cron: "30 7 * * 1-5", params: {group: all}, steps: [ingest_group, score, insights, lab_spark, gym_item, assemble_brief], channels: [app]}
+  - {name: daily_brief, cron: "30 7 * * 1-5", params: {group: all}, steps: [ingest_group, score, insights, assemble_brief], channels: [app]}
   - {name: weekend_brief, cron: "0 9 * * 6,0", params: {max_stories: 5, group: all}, steps: [ingest_group, score, insights, assemble_brief], channels: [app]}
   - {name: cards_nudge, cron: "0 13 * * *", steps: [cards_due_check], channels: [app]}
   - {name: weekly_review, cron: "0 10 * * 0", steps: [weekly_recap, content_plan, idea_of_week, learn_next, quiz, metrics_summary, weekly_sections], channels: [app, email]}
@@ -14,7 +14,7 @@ routines:
   - {name: action_feeds, cron: "0 0 1 1 *", enabled: false, params: {group: feeds}, steps: [ingest_group, score], channels: []}
   - {name: action_newsletters, cron: "0 0 1 1 *", enabled: false, params: {group: newsletters}, steps: [ingest_group, score], channels: []}
   - {name: action_x, cron: "0 0 1 1 *", enabled: false, params: {group: x}, steps: [ingest_group, score], channels: []}
-  - {name: action_brief, cron: "0 0 1 1 *", enabled: false, steps: [score, insights, lab_spark, gym_item, assemble_brief], channels: [app]}
-  - {name: action_all, cron: "0 0 1 1 *", enabled: false, params: {group: all}, steps: [ingest_group, score, insights, lab_spark, gym_item, assemble_brief], channels: [app]}
+  - {name: action_brief, cron: "0 0 1 1 *", enabled: false, steps: [score, insights, assemble_brief], channels: [app]}
+  - {name: action_all, cron: "0 0 1 1 *", enabled: false, params: {group: all}, steps: [ingest_group, score, insights, assemble_brief], channels: [app]}
 notifications: {max_per_day: 4, quiet_hours: ["22:30", "07:00"]}
 habit: {streak_freezes_per_month: 2}
