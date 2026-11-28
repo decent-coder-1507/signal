@@ -88,3 +88,13 @@ def test_env_placeholder_comment_is_not_a_value(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setenv("SIGNAL_SMTP_URL", "smtp://u:p@mail.example.com:587")
     s = Settings(_env_file=None)  # type: ignore[call-arg]
     assert s.imap_url is None and s.smtp_url == "smtp://u:p@mail.example.com:587"
+
+
+def test_daily_cap_override_applies_on_its_date_only() -> None:
+    from datetime import date
+
+    from signal_core.config import get_config
+
+    b = get_config().budget.model_copy(update={"daily_cap_overrides": {"2026-11-28": 1000}})
+    assert b.daily_cap(date(2026, 11, 28)) == 1000
+    assert b.daily_cap(date(2026, 11, 29)) == b.max_calls_per_day == 600

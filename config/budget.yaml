@@ -13,6 +13,8 @@ prices_per_mtok:
   claude-fable-5-1: {input: 10.0, output: 50.0, cache_read: 0.25, cache_write: 12.50}
 cache_ttl_hours: 168
 max_calls_per_day: 600         # subscription courtesy cap (5-hour/weekly limits are shared with interactive use)
+# One-day raises (local date → cap); ignored on any other day. 2026-11-28: the old code spent the day on a stale backlog.
+daily_cap_overrides: {"2026-11-28": 1000}
 use_batch_api_for: []          # Batches API not available through the Runner (ADR-001)
 task_max_tokens:
   enrich_items: 6000

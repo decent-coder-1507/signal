@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
@@ -306,8 +307,14 @@ class BudgetCfg(Strict):
     prices_per_mtok: dict[str, Price]
     cache_ttl_hours: int = 168
     max_calls_per_day: int = 600
+    # One-day raises, keyed by local date (YYYY-MM-DD). A date that isn't today is ignored, so an override expires
+    # by itself at midnight and never needs undoing.
+    daily_cap_overrides: dict[str, int] = {}
     use_batch_api_for: list[str] = []
     task_max_tokens: dict[str, int] = {}
+
+    def daily_cap(self, local_day: date) -> int:
+        return self.daily_cap_overrides.get(local_day.isoformat(), self.max_calls_per_day)
 
     @model_validator(mode="after")
     def _tiers(self) -> BudgetCfg:

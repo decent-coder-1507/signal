@@ -24,6 +24,7 @@ class BudgetStatus:
     state: State
     calls_today: int
     projected_usd: float
+    daily_cap: int = 600  # today's call cap (config, or a dated one-day override)
 
     @property
     def pct(self) -> float:
@@ -69,13 +70,14 @@ async def status(session: AsyncSession, cfg: BudgetCfg, tz: str, now: datetime |
 
     limit = float(await get_setting(session, "budget_monthly_usd", cfg.monthly_usd) or cfg.monthly_usd)
     st: State = "hard" if spent >= limit else "soft" if spent >= limit * cfg.soft_limit_pct / 100 else "ok"
-    return BudgetStatus(float(spent), limit, st, int(calls_today), projected)
+    cap = cfg.daily_cap(ds.astimezone(ZoneInfo(tz)).date())
+    return BudgetStatus(float(spent), limit, st, int(calls_today), projected, cap)
 
 
 def decide_tier(requested: Tier, st: BudgetStatus, cfg: BudgetCfg, user_initiated: bool) -> Tier:
     """Apply degrade paths. Raises BudgetExceeded when the call must not run."""
-    if st.calls_today >= cfg.max_calls_per_day and not user_initiated:
-        raise BudgetExceeded(f"daily call cap reached ({cfg.max_calls_per_day})")
+    if st.calls_today >= st.daily_cap and not user_initiated:
+        raise BudgetExceeded(f"daily call cap reached ({st.daily_cap})")
     if st.state == "ok":
         return requested
     if st.state == "soft":
