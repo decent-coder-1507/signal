@@ -13,6 +13,7 @@ from signal_core.radar.ingest import (
     apply_phase,
     due_sources,
     fetch_phase,
+    group_sources,
     ingest_source,
     screen_new_items,
     spec_of,
@@ -30,14 +31,15 @@ async def ingest_source_job(source_id: str, now: str | None = None) -> dict[str,
 
 
 async def ingest_all_due(
-    now: datetime | None = None, http: PoliteClient | None = None
+    now: datetime | None = None, http: PoliteClient | None = None, groups: set[str] | None = None
 ) -> list[dict[str, Any]]:
     """Phase 1: fetch every due source concurrently over HTTP, holding no DB connection.
     Phase 2: store each source's entries in its own short transaction (sequential, so the DB pool is never
     exhausted). Phase 3: screen (dedupe + prefilter) everything once, oldest first."""
     now = now or datetime.now(UTC)
     async with session_scope() as s:
-        specs = [spec_of(src) for src in await due_sources(s, now)]
+        srcs = await (group_sources(s, groups) if groups is not None else due_sources(s, now))
+        specs = [spec_of(src) for src in srcs]
     own = http is None
     if http is None and get_settings().is_mock:
         from signal_core.demo import fixture_client
@@ -105,4 +107,28 @@ async def step_ingest(ctx: StepContext) -> dict[str, Any]:
         "new_items": sum(r["new"] for r in results),
         "passed_prefilter": sum(r["passed"] for r in results),
         "errors": [r["source"] for r in results if r["status"] == "error"],
+    }
+
+
+GROUPS = {"feeds", "newsletters", "x"}
+
+
+@step("ingest_group")
+async def step_ingest_group(ctx: StepContext) -> dict[str, Any]:
+    """Fetch one source group now (the action buttons): params.group = feeds | newsletters | x | all."""
+    g = str(ctx.params.get("group", "all"))
+    groups = GROUPS if g == "all" else {g} & GROUPS
+    if not groups:
+        raise ValueError(f"unknown source group '{g}'")
+    results = await ingest_all_due(ctx.now, groups=groups)
+    srcs = [r for r in results if r["source"] != "_screen"]
+    screen = next((r for r in results if r["source"] == "_screen"), {})
+    return {
+        "group": g,
+        "sources": len(srcs),
+        "found": sum(r["found"] for r in srcs),
+        "new_items": sum(r["new"] for r in srcs),
+        "passed_prefilter": screen.get("passed", 0),
+        "duplicates": screen.get("duplicates", 0),
+        "errors": [r["source"] for r in srcs if r["status"] == "error"],
     }

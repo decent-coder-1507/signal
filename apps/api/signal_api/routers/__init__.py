@@ -17,6 +17,7 @@ MILESTONE_ROUTERS: list[str] = [
     "reviews",
     "knowledge",
     "ops_extra",
+    "actions",
 ]
 
 

@@ -452,6 +452,30 @@ async def ingest_source(
     return await apply_phase(session, outcome, now, screen)
 
 
+# On-demand source groups (the action buttons). Everything that isn't a newsletter, X or a manual capture is a feed.
+PERSONAL_TYPES = {"email_in": "newsletters", "social_inbox": "x"}
+NOT_FETCHED = {"capture", "jobs"}
+
+
+def source_group(source_type: str) -> str:
+    return PERSONAL_TYPES.get(source_type, "feeds")
+
+
+async def group_sources(session: AsyncSession, groups: set[str]) -> list[Source]:
+    """Every enabled source in `groups` (feeds | newsletters | x), due or not: a button press fetches now."""
+    from signal_core.settings import get_settings
+
+    mock = get_settings().is_mock
+    rows = (await session.execute(select(Source).where(Source.enabled.is_(True)))).scalars()
+    return [
+        s
+        for s in rows
+        if s.type not in NOT_FETCHED
+        and source_group(s.type) in groups
+        and (not mock or (s.params or {}).get("fixture"))
+    ]
+
+
 async def due_sources(session: AsyncSession, now: datetime) -> list[Source]:
     """Enabled, non-capture sources whose fetch interval elapsed. In mock mode only fixture sources run, so
     mock mode never touches the network (ADR-013)."""

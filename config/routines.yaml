@@ -1,7 +1,8 @@
 routines:
-  - {name: continuous_ingest, cron: "*/30 * * * *", steps: [ingest_due_sources], channels: []}
-  - {name: daily_brief, cron: "30 7 * * 1-5", steps: [score, insights, lab_spark, gym_item, assemble_brief], channels: [app]}
-  - {name: weekend_brief, cron: "0 9 * * 6,0", params: {max_stories: 5}, steps: [score, insights, assemble_brief], channels: [app]}
+  # Fetching is on demand (the action buttons on Today): no 30-minute polling. Re-enable here or in Settings.
+  - {name: continuous_ingest, cron: "*/30 * * * *", steps: [ingest_due_sources], channels: [], enabled: false}
+  - {name: daily_brief, cron: "30 7 * * 1-5", params: {group: all}, steps: [ingest_group, score, insights, lab_spark, gym_item, assemble_brief], channels: [app]}
+  - {name: weekend_brief, cron: "0 9 * * 6,0", params: {max_stories: 5, group: all}, steps: [ingest_group, score, insights, assemble_brief], channels: [app]}
   - {name: cards_nudge, cron: "0 13 * * *", steps: [cards_due_check], channels: [app]}
   - {name: weekly_review, cron: "0 10 * * 0", steps: [weekly_recap, content_plan, idea_of_week, learn_next, quiz, metrics_summary, weekly_sections], channels: [app, email]}
   - {name: monthly_review, cron: "0 10 1 * *", steps: [state_of_tech, moat_radar, content_learnings, idea_pipeline_review, skill_progress, tuning_proposals, cost_report, monthly_sections], channels: [app, email]}
@@ -9,5 +10,11 @@ routines:
   - {name: nightly_maintenance, cron: "30 2 * * *", steps: [cluster_merge, retrain_preferences, source_health, backup, evals_sample, cache_cleanup, scheduler_health], channels: []}
   - {name: metrics_prompts, cron: "0 * * * *", steps: [metrics_prompts], channels: []}
   - {name: content_nudges, cron: "*/15 * * * *", steps: [publish_assist_nudges, flush_notifications], channels: []}
+  # Action buttons (never scheduled: enabled false keeps them off the clock; the API enqueues them on click).
+  - {name: action_feeds, cron: "0 0 1 1 *", enabled: false, params: {group: feeds}, steps: [ingest_group, score], channels: []}
+  - {name: action_newsletters, cron: "0 0 1 1 *", enabled: false, params: {group: newsletters}, steps: [ingest_group, score], channels: []}
+  - {name: action_x, cron: "0 0 1 1 *", enabled: false, params: {group: x}, steps: [ingest_group, score], channels: []}
+  - {name: action_brief, cron: "0 0 1 1 *", enabled: false, steps: [score, insights, lab_spark, gym_item, assemble_brief], channels: [app]}
+  - {name: action_all, cron: "0 0 1 1 *", enabled: false, params: {group: all}, steps: [ingest_group, score, insights, lab_spark, gym_item, assemble_brief], channels: [app]}
 notifications: {max_per_day: 4, quiet_hours: ["22:30", "07:00"]}
 habit: {streak_freezes_per_month: 2}

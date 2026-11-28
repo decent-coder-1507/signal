@@ -1,0 +1,84 @@
+"""Action buttons (Today): fetch a source group or build the brief now, instead of polling on a schedule.
+
+Each action is an on-demand routine (`action_*` in config/routines.yaml, never scheduled) run by the worker, so
+the request returns at once and the run is recorded like any other (Ops → Runs, cost in the LLM ledger).
+"""
+
+from __future__ import annotations
+
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, HTTPException
+from sqlalchemy import desc, select
+
+from signal_api.deps import DB, CurrentUser
+from signal_core.db.models import Routine, Run
+from signal_core.jobs import enqueue
+
+router = APIRouter(tags=["actions"])
+
+ACTIONS = {
+    "feeds": "Refresh public feeds",
+    "newsletters": "Fetch newsletters",
+    "x": "Add X posts",
+    "brief": "Build brief now",
+    "all": "Refresh everything + brief",
+}
+STALE_RUN = timedelta(hours=1)  # a "running" run older than this died with its worker; don't let it block
+
+
+async def _routine(db: DB, action: str) -> Routine:
+    if action not in ACTIONS:
+        raise HTTPException(404, f"unknown action '{action}'")
+    r = (await db.execute(select(Routine).where(Routine.name == f"action_{action}"))).scalar_one_or_none()
+    if r is None:
+        raise HTTPException(409, "actions are not set up yet: run `signal_core.cli seed`")
+    return r
+
+
+async def _last_run(db: DB, r: Routine) -> Run | None:
+    q = select(Run).where(Run.routine_id == r.id).order_by(desc(Run.started_at)).limit(1)
+    return (await db.execute(q)).scalar_one_or_none()
+
+
+def _run_out(run: Run | None) -> dict[str, Any] | None:
+    if run is None:
+        return None
+    return {
+        "id": str(run.id),
+        "status": run.status,
+        "started_at": run.started_at.isoformat(),
+        "finished_at": run.finished_at.isoformat() if run.finished_at else None,
+        "outputs": {k: v for k, v in (run.outputs or {}).items() if not k.startswith("_")},
+        "cost_usd": run.cost_usd,
+    }
+
+
+def _running(run: Run | None, now: datetime) -> bool:
+    return bool(run and run.status == "running" and now - run.started_at < STALE_RUN)
+
+
+@router.get("/actions")
+async def list_actions(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
+    now = datetime.now(UTC)
+    out = []
+    for action, label in ACTIONS.items():
+        r = (await db.execute(select(Routine).where(Routine.name == f"action_{action}"))).scalar_one_or_none()
+        run = await _last_run(db, r) if r else None
+        out.append({"action": action, "label": label, "running": _running(run, now), "last": _run_out(run)})
+    return out
+
+
+@router.post("/actions/{action}", status_code=202)
+async def start_action(action: str, _: CurrentUser, db: DB) -> dict[str, Any]:
+    """Queue the action in the worker. A second click while it runs returns the running one (no double work)."""
+    r = await _routine(db, action)
+    now = datetime.now(UTC)
+    run = await _last_run(db, r)
+    if _running(run, now):
+        return {"action": action, "queued": False, "running": True, "last": _run_out(run)}
+    await enqueue(
+        "run_routine", key=f"{r.id}:{now.strftime('%Y%m%d%H%M%S')}", routine_id=str(r.id), now=now.isoformat()
+    )
+    return {"action": action, "queued": True, "running": False, "started_at": now.isoformat()}
