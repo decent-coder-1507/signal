@@ -91,6 +91,35 @@ async def runner_check() -> dict[str, Any]:
         return {"ok": False, "error": str(e)}
 
 
+async def reset_password(email: str | None, password: str) -> str:
+    """Set the owner's password (forgotten password). Also clears a login lockout. Returns the email."""
+    from sqlalchemy import select
+
+    from signal_core.auth import hash_password
+    from signal_core.db.models import User
+    from signal_core.db.session import session_scope
+
+    async with session_scope() as s:
+        q = select(User) if email is None else select(User).where(User.email == email.lower())
+        user = (await s.execute(q.limit(1))).scalar_one_or_none()
+        if user is None:
+            raise SystemExit(f"no user {email or ''}".strip())
+        user.password_hash = hash_password(password)
+        user.failed_logins, user.locked_until = 0, None
+        return user.email
+
+
+def _ask_new_password() -> str:
+    import getpass
+
+    pw = getpass.getpass("New password (min 12 characters): ")
+    if len(pw) < 12:
+        raise SystemExit("too short: use at least 12 characters")
+    if getpass.getpass("Repeat it: ") != pw:
+        raise SystemExit("the two entries differ")
+    return pw
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="signal")
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -102,6 +131,8 @@ def main(argv: list[str] | None = None) -> int:
     sub.add_parser("runner-check")
     sub.add_parser("check-config")
     sub.add_parser("mcp-config")
+    rp = sub.add_parser("reset-password", help="set a new password (asked interactively, never echoed)")
+    rp.add_argument("--email", help="defaults to the only user")
     args = ap.parse_args(argv)
     url = get_settings().database_url
     if args.cmd == "ensure-db":
@@ -116,6 +147,8 @@ def main(argv: list[str] | None = None) -> int:
         res = asyncio.run(runner_check())
         print(json.dumps(res, indent=2, default=str))
         return 0 if res["ok"] else 1
+    elif args.cmd == "reset-password":
+        print("password updated for", asyncio.run(reset_password(args.email, _ask_new_password())))
     elif args.cmd == "mcp-config":
         from signal_core.mcp.server import write_config
 
