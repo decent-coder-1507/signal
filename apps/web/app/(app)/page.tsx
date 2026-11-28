@@ -7,6 +7,7 @@ import Link from "next/link";
 import { ActionsBar } from "@/components/actions-bar";
 import { CaptureBox } from "@/components/capture-box";
 import { PostProposal } from "@/components/post-proposal";
+import { SprintCard } from "@/components/sprint-card";
 import { InstallCard } from "@/components/in-app";
 import { PageTitle, useMe } from "@/components/shell";
 import { Badge } from "@/components/ui/badge";
@@ -67,6 +68,7 @@ export default function TodayPage() {
       </div>
       <ActionsBar />
       <PostProposal />
+      <SprintCard />
       {today.isLoading && <p className="text-sm text-muted">Loading…</p>}
       {t && (
         <div className="grid grid-flow-row-dense grid-cols-2 gap-3.5 lg:grid-cols-4">
