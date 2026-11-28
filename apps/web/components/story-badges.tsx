@@ -1,5 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import { DURABILITY, HYPE, hypeTone, RING } from "@/lib/labels";
+import { DURABILITY, HYPE, hypeTone, POST_TYPE, RING } from "@/lib/labels";
 
 export function StoryBadges({
   ring,
@@ -8,6 +8,7 @@ export function StoryBadges({
   durability,
   exploration,
   degraded,
+  postType,
 }: {
   ring: string;
   update?: boolean;
@@ -15,9 +16,15 @@ export function StoryBadges({
   durability?: string | null;
   exploration?: boolean;
   degraded?: boolean;
+  postType?: string | null;
 }) {
   return (
     <div className="flex flex-wrap gap-1">
+      {postType && postType !== "other" && (
+        <Badge tone="muted" title="What kind of post this is">
+          {POST_TYPE[postType] ?? postType}
+        </Badge>
+      )}
       <Badge tone={ring === "core" ? "accent" : "muted"}>{RING[ring] ?? ring}</Badge>
       {update && <Badge tone="info">UPDATE</Badge>}
       {hype && (

@@ -377,6 +377,7 @@ function StoryCardView({
             durability={s.durability}
             exploration={s.exploration}
             degraded={s.degraded}
+            postType={s.post_type}
           />
         </div>
         {idx.size > 0 && <span className="hidden shrink-0 font-mono text-[11px] text-muted sm:inline">{idx.size} src</span>}

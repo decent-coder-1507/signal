@@ -44,3 +44,23 @@ export function fmtDate(iso: string | null | undefined): string {
 export function humanize(s: string): string {
   return s.replace(/[_.]/g, " ").replace(/^\w/, (c) => c.toUpperCase());
 }
+
+/** Post type (ADR-034): what kind of post a story is, shown as a badge in the brief. */
+export const POST_TYPE: Record<string, string> = {
+  launch: "Launch",
+  release: "Release",
+  research: "Research",
+  deep_dive: "Deep dive",
+  tutorial: "Tutorial",
+  case_study: "Case study",
+  benchmark: "Benchmark",
+  tool: "Tool",
+  tips: "Tips",
+  opinion: "Opinion",
+  industry: "Industry",
+  funding: "Funding",
+  incident: "Security",
+  policy: "Policy",
+  career: "Career",
+  hype: "Hype",
+};

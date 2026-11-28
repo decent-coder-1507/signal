@@ -26,6 +26,7 @@ export type BriefStory = {
   post_action: StoryAction | null;
   uncertainty: string[];
   exploration: boolean;
+  post_type?: string;
   citations: Citation[];
   degraded: boolean;
 };
