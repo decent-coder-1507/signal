@@ -108,7 +108,46 @@ def prune(keep_days: int, now: datetime) -> int:
     return n
 
 
+LOG = INBOX / "collector.log"
+
+
+def log(msg: str) -> None:
+    """Every launch leaves a trace (the browser-link launch has no console): data/inbox/social/collector.log."""
+    INBOX.mkdir(parents=True, exist_ok=True)
+    with LOG.open("a", encoding="utf-8") as f:
+        f.write(f"{datetime.now(UTC).isoformat(timespec='seconds')} pid={os.getpid()} {msg}\n")
+    try:  # keep it small
+        lines = LOG.read_text(encoding="utf-8").splitlines()
+        if len(lines) > 2000:
+            LOG.write_text("\n".join(lines[-1000:]) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def stable_path() -> None:
+    """Rebuild PATH from the Windows registry (machine + user), so finding opencli and node never depends on the
+    environment of whatever launched us (a long-running Chrome, Explorer, a terminal)."""
+    if os.name != "nt":
+        return
+    import winreg
+
+    keys = (
+        (winreg.HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+        (winreg.HKEY_CURRENT_USER, "Environment"),
+    )
+    parts: list[str] = []
+    for root, key in keys:
+        try:
+            with winreg.OpenKey(root, key) as k:
+                parts.append(os.path.expandvars(str(winreg.QueryValueEx(k, "Path")[0])))
+        except OSError:
+            continue
+    parts.append(os.environ.get("PATH", ""))
+    os.environ["PATH"] = os.pathsep.join(x for x in os.pathsep.join(parts).split(os.pathsep) if x)
+
+
 def collect(force: bool = False) -> int:
+    stable_path()
     cfg = load_config()
     now = datetime.now(UTC)
     q_from, q_to = cfg.get("quiet_hours", [1, 7])
@@ -116,6 +155,7 @@ def collect(force: bool = False) -> int:
         print("quiet hours, skipped")
         return 0
     opencli = shutil.which("opencli")
+    log(f"start force={force} opencli={opencli}")
     if not opencli:
         raise SystemExit(
             "opencli not found: npm install -g @jackwener/opencli (and the OpenCLI Chrome extension)"
@@ -128,13 +168,20 @@ def collect(force: bool = False) -> int:
     for i, job in enumerate(cfg.get("jobs", [])):
         if i:
             time.sleep(float(cfg.get("pause_between_s", 20)))
+        log(f"read {job['name']} ...")
         r = run_job(opencli, job, datetime.now(UTC), profile)
         results.append(r)
+        log(
+            f"read {job['name']}: ok={r['ok']} rows={r.get('rows')} error={(r.get('error') or {}).get('code')}"
+        )
         print(json.dumps(r, ensure_ascii=False))
+        progress = {"started": now.isoformat(), "done": len(results), "of": len(cfg.get("jobs", []))}
+        (INBOX / "progress.json").write_text(json.dumps(progress), encoding="utf-8")
     pruned = prune(int(cfg.get("keep_days", 3)), now)
     (INBOX / "status.json").write_text(
         json.dumps({"at": now.isoformat(), "results": results, "pruned": pruned}, indent=2), encoding="utf-8"
     )
+    log(f"done: {sum(r['ok'] for r in results)}/{len(results)} reads ok")
     return 0 if any(r["ok"] for r in results) else 1
 
 
@@ -181,10 +228,26 @@ def main() -> int:
         return 0
     if a.from_link is not None:
         if recently_collected():
+            log("link: read recently (cooldown), skipped")
             return 0
         return collect(force=True)
     return collect(a.force)
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    try:
+        log(f"launch argv={sys.argv[1:]}")
+        code = main()
+        log(f"exit {code}")
+        sys.exit(code)
+    except SystemExit as e:  # incl. "opencli not found": never silent
+        if e.code not in (0, None):
+            log(f"exit: {e.code}")
+        raise
+    except (
+        BaseException
+    ):  # launched from the browser link there is no console: leave the error where it can be read
+        import traceback
+
+        log("crash: " + traceback.format_exc().replace("\n", " | "))
+        raise
