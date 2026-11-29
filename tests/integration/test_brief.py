@@ -101,15 +101,20 @@ async def test_the_brief_shows_everything_new_once(seeded: AsyncSession) -> None
     assert all(m["why_you"] and m["citations"] and m["top_pick"] is False for m in b.content["more"])
     assert all(c["top_pick"] is True for c in b.content["stories"])
     assert b.content["stats"]["stories_listed"] == len(listed)
-    again = await assemble(seeded, NOW + timedelta(hours=2))  # nothing new since: nothing repeated
-    assert not again.content["stories"] and not again.content["more"]
+    again = await assemble(seeded, NOW + timedelta(hours=2))  # nothing new: the same brief, nothing repeated
+    assert again.id == b.id
 
 
 async def test_second_brief_is_quiet_day_not_repeats(seeded: AsyncSession) -> None:
     await prepare(seeded)
     first = await assemble(seeded, NOW + timedelta(hours=1))
     first.opened_at = NOW + timedelta(hours=1)
-    second = await assemble(seeded, NOW + timedelta(hours=2))
+    # A refresh an hour later finds nothing new: the recent brief is kept, not replaced by an empty one.
+    again = await assemble(seeded, NOW + timedelta(hours=2))
+    assert again.id == first.id
+    # The next day, with still nothing new, a quiet-day brief (no repeats) is built.
+    second = await assemble(seeded, NOW + timedelta(hours=9))
+    assert second.id != first.id
     shown = {s["story_id"] for s in first.content["stories"]}
     assert not shown & {s["story_id"] for s in second.content["stories"]}
     if not second.content["stories"]:

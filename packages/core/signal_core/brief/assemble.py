@@ -152,6 +152,23 @@ async def filtered_since(session: AsyncSession, since: datetime) -> list[dict[st
 
 
 OFFTOPIC_BATCH = 40  # items per cheap summary call
+REUSE_BELOW = 3  # a refresh with no top pick and fewer new stories than this keeps the recent brief
+REUSE_WITHIN = timedelta(hours=6)
+
+
+async def recent_brief(session: AsyncSession, now: datetime) -> Brief | None:
+    return (
+        await session.execute(
+            select(Brief)
+            .where(
+                Brief.kind.in_(["daily", "weekend", "catchup"]),
+                Brief.period_end >= now - REUSE_WITHIN,
+                Brief.period_end <= now,
+            )
+            .order_by(desc(Brief.period_end))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
 
 
 async def summarise_filtered(
@@ -376,9 +393,17 @@ async def assemble(
     filtered = await filtered_since(session, await last_brief_at(session, now) or since)
     await summarise_filtered(session, filtered, run_id)
 
+    if not top and len(rest) < REUSE_BELOW:
+        prev = await recent_brief(session, now)
+        if prev is not None:
+            # A refresh that found (almost) nothing new keeps the recent brief instead of replacing a full one
+            # with a near-empty one; the few new stories stay unshown and roll into the next brief.
+            return prev
     titles = [c["title"] for c in cards]
     topline = None
     try:
+        if not titles:
+            raise LLMError("no titles: nothing to summarise")  # never ask Claude to summarise an empty list
         r = await llm.call("brief_topline", {"titles": titles}, session=session, run_id=run_id)
         topline = r.output.topline
     except (LLMError, BudgetExceeded):
