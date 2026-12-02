@@ -12,6 +12,7 @@ from signal_api.deps import DB, CurrentUser
 from signal_core.db.models import FetchLog, Item, Source
 from signal_core.radar.ingest import ingest_source, spec_of
 from signal_core.radar.opml import import_opml
+from signal_core.radar.xbridge import watcher_alive
 from signal_core.sources.base import AdapterNotConfigured, get_adapter
 from signal_core.sources.http import PoliteClient
 
@@ -258,6 +259,7 @@ async def social_status(_: CurrentUser, db: DB) -> dict[str, Any]:
     return {
         "last": last,
         "progress": progress,  # the X pass in flight, if any (started, done, of, finished)
+        "watcher_alive": watcher_alive(datetime.now(UTC)),  # the laptop's X watcher (ADR-037)
         "cooldown_minutes": cooldown,
         "sources": [{"id": str(s.id), "name": s.name, "enabled": s.enabled} for s in rows],
     }

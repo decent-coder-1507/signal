@@ -20,6 +20,7 @@ type ActionState = { action: string; running: boolean; running_since: string | n
 type SocialStatus = {
   last: { at: string } | null;
   progress: { started: string; done: number; of: number; finished: boolean } | null;
+  watcher_alive?: boolean;
   cooldown_minutes?: number;
 };
 
@@ -33,10 +34,6 @@ function describe(l: LastRun | null | undefined): string {
   return parts.join(" · ");
 }
 
-function xRecent(s: SocialStatus | undefined, nowMs: number): boolean {
-  const at = s?.last?.at;
-  return !!at && nowMs - new Date(at).getTime() < (s?.cooldown_minutes ?? 90) * 60_000;
-}
 
 /** One button: X, every feed and newsletter, then a fresh brief. The Refresh runs on the server; this page only shows
  * its state, so a reload (or another tab) never stops or loses it. */
@@ -70,11 +67,10 @@ export function ActionsBar() {
   async function refresh() {
     if (running) return;
     setStarting(true);
-    // Decide about X right inside the click (Chrome only opens the collector link from a real click).
-    const launchX = !xRecent(social.data, Date.now());
-    if (launchX) window.location.assign("signal-social://collect");
     try {
-      await post("/actions/all", { wait_for_x: launchX }); // the server waits for that X pass itself
+      // The server does everything: asks the laptop's X watcher for a read (cooldown permitting), waits for it,
+      // then fetches feeds and newsletters and builds the brief. Nothing depends on this page staying open.
+      await post("/actions/all", {});
       await qc.invalidateQueries({ queryKey: ["actions"] });
     } catch (e) {
       toast(errMsg(e), "bad");
@@ -90,6 +86,7 @@ export function ActionsBar() {
     : xLive
       ? `Reading X… ${p.done}/${p.of}`
       : "Fetching feeds and newsletters, building your brief… (safe to reload or close)";
+  const watcherOff = social.data?.watcher_alive === false;
   return (
     <Card className="mb-3.5 flex flex-wrap items-center gap-3">
       <Button variant="primary" onClick={refresh} disabled={running}>
@@ -97,6 +94,12 @@ export function ActionsBar() {
         {running ? "Refreshing…" : "Refresh"}
       </Button>
       <span className="text-sm text-muted">{step}</span>
+      {watcherOff && (
+        <span className="w-full text-xs text-warn" title="Run once: python scripts/social_collect.py --install-watcher">
+          X watcher isn&apos;t running on this laptop, so Refresh skips X. It starts at login; to start it now, run
+          scripts/social_collect.py --install-watcher.
+        </span>
+      )}
     </Card>
   );
 }

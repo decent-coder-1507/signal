@@ -83,7 +83,7 @@ async def list_actions(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
 
 
 class ActionIn(BaseModel):
-    wait_for_x: bool = False  # the page just launched the X collector: the worker waits for that pass
+    wait_for_x: bool = False  # legacy (older pages): the server now decides about X itself
 
 
 @router.post("/actions/{action}", status_code=202)
@@ -96,7 +96,11 @@ async def start_action(action: str, _: CurrentUser, db: DB, body: ActionIn | Non
         return {"action": action, "queued": False, "running": True, "last": _run_out(run)}
     await db.commit()
     await set_running(str(r.id), True)  # visible to every page at once, before the worker picks it up
-    params = {"wait_for_x": True, "queued_at": now.isoformat()} if body and body.wait_for_x else None
+    # X: the server asks the watcher on the laptop for a read (cooldown permitting) and the worker waits for it.
+    from signal_core.radar.xbridge import request_x
+
+    x = action in ("all", "x") and request_x(now)
+    params = {"wait_for_x": True, "queued_at": now.isoformat()} if x else None
     await enqueue(
         "run_routine",
         key=f"{r.id}:{now.strftime('%Y%m%d%H%M%S')}",

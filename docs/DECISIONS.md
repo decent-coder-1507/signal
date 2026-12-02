@@ -207,3 +207,15 @@ stories never take a top slot but are listed. Items the relevance filter dropped
 off-topic") with source, relevance score, closest topic and a one-line Claude summary (fast tier, 40 per call, stored
 so it's never paid twice). Everything listed is marked shown, so the next brief brings only what's new. Cost: about
 +25–30 insight calls per refresh for the extra stories, plus a few cheap summary calls.
+
+## ADR-037 · Refresh runs on the server; X via a watcher, not a browser link (2026-12-02)
+Two failures in real use: a page reload during a Refresh stopped it (the orchestration lived in the page), and the X
+step failed silently because Chrome asks "Open SIGNAL social collector?" on every click unless "Always allow" was
+ticked (no saved permission was found), and a script-started link without a real click is blocked outright.
+Now the click only queues the server-side Refresh; its running state is committed before the job is queued and
+cleared when it ends, so any page or reload shows it. For X, the server writes `data/inbox/social/request.json`
+(shared folder, cooldown permitting); a tiny watcher on the laptop (`social_collect.py --watch`, a logon task with
+restart-on-failure, idle 3-second file check) runs the read and reports progress; the worker waits for it (up to
+30 s to start, 6 min to finish) and then continues regardless. Trade-off: one idle background process on the laptop
+instead of a browser prompt per Refresh — chosen because it removes the silent-failure path, works from any device,
+and still reads X only when you press Refresh (90-min cooldown). Chrome must still run for OpenCLI.

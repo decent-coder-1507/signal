@@ -5,7 +5,7 @@ OpenCLI commands in config/social.yaml (OpenCLI drives your already-logged-in Ch
 Bridge extension) and writes each result to data/inbox/social/<platform>/<stamp>-<job>.json, which the
 `social_inbox` sources ingest. No cookies or passwords are read, copied or stored. Nothing is ever posted.
 
-    python scripts/social_collect.py --register  # once: lets SIGNAL's "X" action button start it
+    python scripts/social_collect.py --install-watcher  # once: X is read when you press Refresh (no browser link)
     python scripts/social_collect.py --force     # one pass from the terminal
 
 Nothing runs on a schedule: a pass happens only when you click the button (or run it yourself).
@@ -224,6 +224,59 @@ def recently_collected() -> bool:
         return False
 
 
+REQUEST = INBOX / "request.json"  # written by SIGNAL's server when you press Refresh
+HANDLED = INBOX / "request-handled.txt"
+HEARTBEAT = INBOX / "watcher.json"
+WATCH_POLL_S = 3
+WATCHER_TASK = "SIGNAL-x"
+
+
+def watch() -> None:
+    """Idle loop started at logon: when SIGNAL's server asks for an X read (request.json, in the shared data folder),
+    run one pass. No browser link, no prompt, nothing scheduled: X is read only when you press Refresh."""
+    log("watcher started")
+    beat = 0.0
+    while True:
+        now = time.time()
+        if now - beat > 30:  # lets SIGNAL show whether the watcher is alive
+            HEARTBEAT.write_text(
+                json.dumps({"beat": datetime.now(UTC).isoformat(), "pid": os.getpid()}), "utf-8"
+            )
+            beat = now
+        try:
+            req = json.loads(REQUEST.read_text(encoding="utf-8")).get("requested_at", "")
+        except (OSError, ValueError):
+            req = ""
+        done = HANDLED.read_text(encoding="utf-8").strip() if HANDLED.exists() else ""
+        if req and req != done:
+            HANDLED.write_text(
+                req, encoding="utf-8"
+            )  # first, so a crash never re-runs the same request in a loop
+            log(f"request {req}")
+            try:
+                collect(force=True)
+            except Exception as e:  # one bad pass must never stop the watcher
+                log(f"pass failed: {e.__class__.__name__}: {e}")
+        time.sleep(WATCH_POLL_S)
+
+
+def install_watcher() -> None:
+    """Start the watcher at logon (this user, hidden, no admin), restart it if it stops, and start it now."""
+    exe = Path(sys.executable).with_name("python.exe")
+    script = Path(__file__).resolve()
+    ps = f"""
+$ErrorActionPreference = 'Stop'
+$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless "{exe}" "{script}" --watch' -WorkingDirectory '{ROOT}'
+$t = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+$p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
+$s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
+Register-ScheduledTask -TaskName '{WATCHER_TASK}' -Action $a -Trigger $t -Principal $p -Settings $s -Description 'SIGNAL: reads X only when you press Refresh (ADR-037)' -Force | Out-Null
+Start-ScheduledTask -TaskName '{WATCHER_TASK}'
+'installed and started {WATCHER_TASK}'
+"""
+    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--force", action="store_true", help="ignore quiet hours")
@@ -231,7 +284,15 @@ def main() -> int:
         "--register", action="store_true", help="register the signal-social:// link for the web button"
     )
     ap.add_argument("--from-link", nargs="?", const="", help=argparse.SUPPRESS)
+    ap.add_argument("--watch", action="store_true", help="run the watcher loop (what the logon task runs)")
+    ap.add_argument("--install-watcher", action="store_true", help="register + start the watcher logon task")
     a = ap.parse_args()
+    if a.install_watcher:
+        install_watcher()
+        return 0
+    if a.watch:
+        watch()
+        return 0
     if a.register:
         register_link()
         return 0
