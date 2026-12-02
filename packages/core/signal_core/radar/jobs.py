@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from signal_core.db.session import session_scope
@@ -111,6 +111,40 @@ async def step_ingest(ctx: StepContext) -> dict[str, Any]:
 
 
 GROUPS = {"feeds", "newsletters", "x"}
+X_START_WAIT_S = 30  # the page launched the X collector: wait this long for its pass to start
+X_FINISH_WAIT_S = 360  # ...and this long for it to finish (9 reads take ~3 min); then go on without it
+X_POLL_S = 3.0
+
+
+async def wait_for_x(launched_at: datetime) -> str:
+    """Wait for the X pass the page just launched (progress.json, written by the collector on this laptop), so the
+    whole Refresh runs server-side and a page reload never stops it. Returns what happened, for the run log."""
+    import json
+
+    f = get_settings().data_dir / "inbox" / "social" / "progress.json"
+
+    def read() -> dict[str, Any] | None:
+        try:
+            doc: dict[str, Any] = json.loads(f.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return None
+        started = doc.get("started")
+        if not started or datetime.fromisoformat(started) < launched_at - timedelta(seconds=5):
+            return None  # an older pass, not the one this Refresh launched
+        return doc
+
+    loop = asyncio.get_running_loop()
+    t0 = loop.time()
+    while (doc := read()) is None:
+        if loop.time() - t0 > X_START_WAIT_S:
+            return "not started (skipped: cooldown, Chrome prompt not accepted, or collector unavailable)"
+        await asyncio.sleep(X_POLL_S)
+    while not doc.get("finished"):
+        if loop.time() - t0 > X_FINISH_WAIT_S:
+            return f"timed out after {doc.get('done', 0)}/{doc.get('of', '?')} reads"
+        await asyncio.sleep(X_POLL_S)
+        doc = read() or doc
+    return f"read {doc.get('done', 0)}/{doc.get('of', '?')}"
 
 
 @step("ingest_group")
@@ -120,6 +154,11 @@ async def step_ingest_group(ctx: StepContext) -> dict[str, Any]:
     groups = GROUPS if g == "all" else {g} & GROUPS
     if not groups:
         raise ValueError(f"unknown source group '{g}'")
+    x_wait = None
+    if "x" in groups and ctx.params.get("wait_for_x"):
+        x_wait = await wait_for_x(
+            datetime.fromisoformat(str(ctx.params.get("queued_at") or ctx.now.isoformat()))
+        )
     results = await ingest_all_due(ctx.now, groups=groups)
     srcs = [r for r in results if r["source"] != "_screen"]
     screen = next((r for r in results if r["source"] == "_screen"), {})
@@ -131,4 +170,5 @@ async def step_ingest_group(ctx: StepContext) -> dict[str, Any]:
         "passed_prefilter": screen.get("passed", 0),
         "duplicates": screen.get("duplicates", 0),
         "errors": [r["source"] for r in srcs if r["status"] == "error"],
+        "x": x_wait,
     }

@@ -145,14 +145,45 @@ async def execute(
     return run
 
 
+RUNNING_KEY = (
+    "running:{}"  # settings key: a routine queued or in progress (the Run row commits only at the end)
+)
+RUNNING_STALE = timedelta(hours=1)
+
+
+async def set_running(routine_id: str, on: bool) -> None:
+    """Record, in its own committed transaction, that a routine is queued/running, so every page (and a reload) can
+    show it while it works. Cleared when the job ends, even on failure."""
+    from signal_core.services.settings_store import set_setting
+
+    async with session_scope() as s:
+        await set_setting(
+            s, RUNNING_KEY.format(routine_id), {"since": datetime.now(UTC).isoformat()} if on else None
+        )
+
+
+async def running_since(session: AsyncSession, routine_id: str, now: datetime) -> datetime | None:
+    from signal_core.services.settings_store import get_setting
+
+    v = await get_setting(session, RUNNING_KEY.format(routine_id), None)
+    if not isinstance(v, dict) or not v.get("since"):
+        return None
+    since = datetime.fromisoformat(v["since"])
+    return since if now - since < RUNNING_STALE else None
+
+
 @job("run_routine")
 async def run_routine(routine_id: str, now: str | None = None, params: dict[str, Any] | None = None) -> str:
-    async with session_scope() as s:
-        r = await s.get(Routine, uuid.UUID(routine_id))
-        if r is None:
-            raise LookupError(f"routine {routine_id} not found")
-        run = await execute(s, r, datetime.fromisoformat(now) if now else None, params)
-        return str(run.id)
+    await set_running(routine_id, True)
+    try:
+        async with session_scope() as s:
+            r = await s.get(Routine, uuid.UUID(routine_id))
+            if r is None:
+                raise LookupError(f"routine {routine_id} not found")
+            run = await execute(s, r, datetime.fromisoformat(now) if now else None, params)
+            return str(run.id)
+    finally:
+        await set_running(routine_id, False)
 
 
 async def due_routines(session: AsyncSession, now: datetime) -> list[Routine]:

@@ -165,6 +165,15 @@ def collect(force: bool = False) -> int:
         raise SystemExit("config/social.yaml needs chrome_profile (see: opencli profile list)")
     INBOX.mkdir(parents=True, exist_ok=True)
     results = []
+    jobs = cfg.get("jobs", [])
+
+    def progress(
+        finished: bool = False,
+    ) -> None:  # the server waits on this while a pass runs (reload-safe Refresh)
+        doc = {"started": now.isoformat(), "done": len(results), "of": len(jobs), "finished": finished}
+        (INBOX / "progress.json").write_text(json.dumps(doc), encoding="utf-8")
+
+    progress()
     for i, job in enumerate(cfg.get("jobs", [])):
         if i:
             time.sleep(float(cfg.get("pause_between_s", 20)))
@@ -175,12 +184,12 @@ def collect(force: bool = False) -> int:
             f"read {job['name']}: ok={r['ok']} rows={r.get('rows')} error={(r.get('error') or {}).get('code')}"
         )
         print(json.dumps(r, ensure_ascii=False))
-        progress = {"started": now.isoformat(), "done": len(results), "of": len(cfg.get("jobs", []))}
-        (INBOX / "progress.json").write_text(json.dumps(progress), encoding="utf-8")
+        progress()
     pruned = prune(int(cfg.get("keep_days", 3)), now)
     (INBOX / "status.json").write_text(
         json.dumps({"at": now.isoformat(), "results": results, "pruned": pruned}, indent=2), encoding="utf-8"
     )
+    progress(finished=True)
     log(f"done: {sum(r['ok'] for r in results)}/{len(results)} reads ok")
     return 0 if any(r["ok"] for r in results) else 1
 

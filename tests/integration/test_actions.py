@@ -47,7 +47,10 @@ async def test_polling_is_off_and_actions_are_never_scheduled(seeded: AsyncSessi
 
 async def test_refresh_feeds_runs_and_records(client: httpx.AsyncClient, seeded: AsyncSession) -> None:
     listed = {a["action"]: a for a in (await client.get("/actions")).json()}
-    assert set(listed) == {"feeds", "newsletters", "x", "brief", "all", "post"} and listed["feeds"]["last"] is None
+    assert (
+        set(listed) == {"feeds", "newsletters", "x", "brief", "all", "post"}
+        and listed["feeds"]["last"] is None
+    )
     r = await client.post("/actions/feeds")
     assert r.status_code == 202 and r.json()["queued"]
     last = {a["action"]: a for a in (await client.get("/actions")).json()}["feeds"]["last"]
@@ -63,3 +66,47 @@ async def test_a_running_action_is_not_started_twice(client: httpx.AsyncClient, 
     await seeded.commit()
     out = (await client.post("/actions/brief")).json()
     assert out["queued"] is False and out["running"] is True
+
+
+async def test_running_state_lives_on_the_server(client: httpx.AsyncClient, seeded: AsyncSession) -> None:
+    # A page reload must still see a Refresh in progress: the marker is committed before the job is queued.
+    from signal_core.routines.engine import running_since, set_running
+
+    r = (await seeded.execute(select(Routine).where(Routine.name == "action_all"))).scalar_one()
+    await set_running(str(r.id), True)
+    a = {x["action"]: x for x in (await client.get("/actions")).json()}["all"]
+    assert a["running"] and a["running_since"]
+    assert (await client.post("/actions/all", json={"wait_for_x": False})).json()[
+        "running"
+    ] is True  # no 2nd run
+    await set_running(str(r.id), False)
+    from datetime import UTC, datetime
+
+    assert await running_since(seeded, str(r.id), datetime.now(UTC)) is None
+
+
+async def test_the_server_waits_for_the_x_pass_the_page_launched(
+    tmp_path: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import json
+    from datetime import UTC, datetime, timedelta
+
+    from signal_core.radar import jobs
+    from signal_core.settings import get_settings
+
+    monkeypatch.setattr(get_settings(), "data_dir", tmp_path)
+    monkeypatch.setattr(jobs, "X_START_WAIT_S", 0.3)
+    monkeypatch.setattr(jobs, "X_POLL_S", 0.05)
+    d = tmp_path / "inbox" / "social"  # type: ignore[operator]
+    d.mkdir(parents=True)
+    now = datetime.now(UTC)
+    assert (await jobs.wait_for_x(now)).startswith(
+        "not started"
+    )  # nothing launched (cooldown / prompt refused)
+    old = {"started": (now - timedelta(hours=1)).isoformat(), "done": 9, "of": 9, "finished": True}
+    (d / "progress.json").write_text(json.dumps(old))
+    assert (await jobs.wait_for_x(now)).startswith("not started")  # an older pass is not this Refresh's
+    (d / "progress.json").write_text(
+        json.dumps({"started": now.isoformat(), "done": 9, "of": 9, "finished": True})
+    )
+    assert await jobs.wait_for_x(now) == "read 9/9"

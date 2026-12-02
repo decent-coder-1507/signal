@@ -250,8 +250,14 @@ async def social_status(_: CurrentUser, db: DB) -> dict[str, Any]:
         )
     except (OSError, ValueError, AttributeError):
         pass
+    progress = None
+    try:
+        progress = json.loads((f.parent / "progress.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        progress = None
     return {
         "last": last,
+        "progress": progress,  # the X pass in flight, if any (started, done, of, finished)
         "cooldown_minutes": cooldown,
         "sources": [{"id": str(s.id), "name": s.name, "enabled": s.enabled} for s in rows],
     }

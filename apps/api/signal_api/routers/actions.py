@@ -10,11 +10,13 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
+from pydantic import BaseModel
 from sqlalchemy import desc, select
 
 from signal_api.deps import DB, CurrentUser
 from signal_core.db.models import Routine, Run
 from signal_core.jobs import enqueue
+from signal_core.routines.engine import running_since, set_running
 
 router = APIRouter(tags=["actions"])
 
@@ -67,19 +69,39 @@ async def list_actions(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
     for action, label in ACTIONS.items():
         r = (await db.execute(select(Routine).where(Routine.name == f"action_{action}"))).scalar_one_or_none()
         run = await _last_run(db, r) if r else None
-        out.append({"action": action, "label": label, "running": _running(run, now), "last": _run_out(run)})
+        since = await running_since(db, str(r.id), now) if r else None
+        out.append(
+            {
+                "action": action,
+                "label": label,
+                "running": since is not None or _running(run, now),
+                "running_since": since.isoformat() if since else None,
+                "last": _run_out(run),
+            }
+        )
     return out
 
 
+class ActionIn(BaseModel):
+    wait_for_x: bool = False  # the page just launched the X collector: the worker waits for that pass
+
+
 @router.post("/actions/{action}", status_code=202)
-async def start_action(action: str, _: CurrentUser, db: DB) -> dict[str, Any]:
+async def start_action(action: str, _: CurrentUser, db: DB, body: ActionIn | None = None) -> dict[str, Any]:
     """Queue the action in the worker. A second click while it runs returns the running one (no double work)."""
     r = await _routine(db, action)
     now = datetime.now(UTC)
     run = await _last_run(db, r)
-    if _running(run, now):
+    if _running(run, now) or await running_since(db, str(r.id), now):
         return {"action": action, "queued": False, "running": True, "last": _run_out(run)}
+    await db.commit()
+    await set_running(str(r.id), True)  # visible to every page at once, before the worker picks it up
+    params = {"wait_for_x": True, "queued_at": now.isoformat()} if body and body.wait_for_x else None
     await enqueue(
-        "run_routine", key=f"{r.id}:{now.strftime('%Y%m%d%H%M%S')}", routine_id=str(r.id), now=now.isoformat()
+        "run_routine",
+        key=f"{r.id}:{now.strftime('%Y%m%d%H%M%S')}",
+        routine_id=str(r.id),
+        now=now.isoformat(),
+        params=params,
     )
     return {"action": action, "queued": True, "running": False, "started_at": now.isoformat()}
