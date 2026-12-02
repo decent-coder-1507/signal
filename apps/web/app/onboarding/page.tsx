@@ -1,5 +1,6 @@
 "use client";
 
+import { Logo } from "@/components/logo";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Check } from "lucide-react";
@@ -63,7 +64,7 @@ export default function OnboardingPage() {
   const ready = profile.data && sources.data && settings.data && routines.data;
   return (
     <main className="mx-auto min-h-dvh max-w-2xl px-4 py-8">
-      <p className="flex items-center gap-2 text-lg font-bold tracking-tight"><span className="glow h-[22px] w-[22px] rounded-[7px] bg-primary" aria-hidden />Signal</p>
+      <p className="flex items-center gap-2 text-lg font-bold tracking-tight"><Logo size={22} />Signal</p>
       {ready ? (
         <Wizard profile={profile.data!} sources={sources.data!} settings={settings.data!} routines={routines.data!} />
       ) : profile.error ? (

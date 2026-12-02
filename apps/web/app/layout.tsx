@@ -15,7 +15,13 @@ export const metadata: Metadata = {
   description: "Personal tech-intelligence: radar, studio, lab, gym.",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "SIGNAL", statusBarStyle: "default" },
-  icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
+  icons: {
+    icon: [
+      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
 };
 
 export const viewport: Viewport = {

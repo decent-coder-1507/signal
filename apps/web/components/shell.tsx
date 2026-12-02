@@ -1,5 +1,6 @@
 "use client";
 
+import { Logo } from "@/components/logo";
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import Link from "next/link";
@@ -61,9 +62,6 @@ export function useMe() {
   return useQuery({ queryKey: ["me"], queryFn: () => get<Me>("/me") });
 }
 
-function Logo({ size = 22 }: { size?: number }) {
-  return <span className="glow shrink-0 rounded-[7px] bg-primary" style={{ width: size, height: size }} aria-hidden />;
-}
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();

@@ -1,5 +1,6 @@
 "use client";
 
+import { Logo } from "@/components/logo";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ApiError, post } from "@/lib/api";
@@ -28,7 +29,7 @@ export default function LoginPage() {
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-sm flex-col justify-center px-4 py-10">
-      <span className="glow mb-5 h-9 w-9 rounded-[11px] bg-primary" aria-hidden />
+      <Logo size={44} className="mb-5" />
       <h1 className="text-3xl font-bold tracking-[-0.03em]">SIGNAL</h1>
       <p className="mt-1 text-sm text-muted">Less, but better.</p>
       <form onSubmit={submit} className="bento mt-7 space-y-3.5 p-6" aria-label="Sign in">
