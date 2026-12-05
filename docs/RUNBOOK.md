@@ -102,5 +102,5 @@ Caddy provides HTTPS automatically.
 1. `npm install -g @jackwener/opencli` and the *OpenCLI* extension from the Chrome Web Store, **in the Chrome profile where you are logged in to x.com and instagram.com**. `opencli doctor` must show `extensionConnected: true`.
 2. Check: `opencli twitter timeline --type following --limit 3` returns tweets (not `AUTH_REQUIRED`).
 3. `config/social.yaml`: `chrome_profile` is the OpenCLI alias of that profile (`opencli profile list`, `opencli profile rename <id> srijoy`); add Instagram creators you follow.
-4. Once: `.venv\Scripts\python.exe scripts\social_collect.py --install-watcher` (logon task `SIGNAL-x`: an idle watcher that reads X when Refresh asks; no browser prompt, ADR-037). Log: `data/inbox/social/collector.log`.
+4. With the app: `.venv\Scripts\python.exe scripts\social_collect.py --start-watcher` (an idle background watcher that reads X when Refresh asks; no browser prompt, never at logon, ADR-037); `--stop-watcher` when the app is stopped. Log: `data/inbox/social/collector.log`.
 5. Today → **Refresh**. The server asks the watcher for an X read (90-min cooldown), waits for it, then fetches everything else and builds the brief. Safe to reload or close the page. Nothing runs on a schedule. Last pass: `data/inbox/social/status.json`.

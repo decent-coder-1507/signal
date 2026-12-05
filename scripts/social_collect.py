@@ -5,7 +5,8 @@ OpenCLI commands in config/social.yaml (OpenCLI drives your already-logged-in Ch
 Bridge extension) and writes each result to data/inbox/social/<platform>/<stamp>-<job>.json, which the
 `social_inbox` sources ingest. No cookies or passwords are read, copied or stored. Nothing is ever posted.
 
-    python scripts/social_collect.py --install-watcher  # once: X is read when you press Refresh (no browser link)
+    python scripts/social_collect.py --start-watcher  # with the app: X is read when you press Refresh (no browser link)
+    python scripts/social_collect.py --stop-watcher   # when the app is stopped
     python scripts/social_collect.py --force     # one pass from the terminal
 
 Nothing runs on a schedule: a pass happens only when you click the button (or run it yourself).
@@ -228,11 +229,10 @@ REQUEST = INBOX / "request.json"  # written by SIGNAL's server when you press Re
 HANDLED = INBOX / "request-handled.txt"
 HEARTBEAT = INBOX / "watcher.json"
 WATCH_POLL_S = 3
-WATCHER_TASK = "SIGNAL-x"
 
 
 def watch() -> None:
-    """Idle loop started at logon: when SIGNAL's server asks for an X read (request.json, in the shared data folder),
+    """Idle loop started together with SIGNAL: when SIGNAL's server asks for an X read (request.json, in the shared data folder),
     run one pass. No browser link, no prompt, nothing scheduled: X is read only when you press Refresh."""
     log("watcher started")
     beat = 0.0
@@ -260,21 +260,52 @@ def watch() -> None:
         time.sleep(WATCH_POLL_S)
 
 
-def install_watcher() -> None:
-    """Start the watcher at logon (this user, hidden, no admin), restart it if it stops, and start it now."""
+def watcher_pid() -> int | None:
+    """The running watcher's pid if its heartbeat is fresh (written every 30 s)."""
+    try:
+        doc = json.loads(HEARTBEAT.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    beat = datetime.fromisoformat(doc.get("beat", "1970-01-01T00:00:00+00:00"))
+    return int(doc["pid"]) if (datetime.now(UTC) - beat).total_seconds() < 90 and doc.get("pid") else None
+
+
+def start_watcher() -> None:
+    """Start the watcher hidden in the background, unless one is already running. Started with SIGNAL on request
+    ("start the app"), never at logon (ADR-037)."""
+    if pid := watcher_pid():
+        print(f"watcher already running (pid {pid})")
+        return
+    flags = (
+        0x08000000 | 0x00000008 | 0x00000200
+    )  # CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     exe = Path(sys.executable).with_name("python.exe")
-    script = Path(__file__).resolve()
-    ps = f"""
-$ErrorActionPreference = 'Stop'
-$a = New-ScheduledTaskAction -Execute 'conhost.exe' -Argument '--headless "{exe}" "{script}" --watch' -WorkingDirectory '{ROOT}'
-$t = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
-$p = New-ScheduledTaskPrincipal -UserId $env:USERNAME -LogonType Interactive -RunLevel Limited
-$s = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 999 -RestartInterval (New-TimeSpan -Minutes 1) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable
-Register-ScheduledTask -TaskName '{WATCHER_TASK}' -Action $a -Trigger $t -Principal $p -Settings $s -Description 'SIGNAL: reads X only when you press Refresh (ADR-037)' -Force | Out-Null
-Start-ScheduledTask -TaskName '{WATCHER_TASK}'
-'installed and started {WATCHER_TASK}'
-"""
-    subprocess.run(["powershell", "-NoProfile", "-Command", ps], check=True)
+    subprocess.Popen(
+        [str(exe), str(Path(__file__).resolve()), "--watch"],
+        cwd=str(ROOT),
+        creationflags=flags,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        close_fds=True,
+    )
+    for _ in range(20):
+        time.sleep(0.5)
+        if pid := watcher_pid():
+            print(f"watcher started (pid {pid})")
+            return
+    raise SystemExit("watcher did not start: see data/inbox/social/collector.log")
+
+
+def stop_watcher() -> None:
+    pid = watcher_pid()
+    if not pid:
+        print("watcher not running")
+        return
+    subprocess.run(["taskkill", "/PID", str(pid), "/F"], capture_output=True, check=False)
+    HEARTBEAT.unlink(missing_ok=True)
+    log(f"watcher stopped (pid {pid})")
+    print(f"watcher stopped (pid {pid})")
 
 
 def main() -> int:
@@ -285,10 +316,16 @@ def main() -> int:
     )
     ap.add_argument("--from-link", nargs="?", const="", help=argparse.SUPPRESS)
     ap.add_argument("--watch", action="store_true", help="run the watcher loop (what the logon task runs)")
-    ap.add_argument("--install-watcher", action="store_true", help="register + start the watcher logon task")
+    ap.add_argument(
+        "--start-watcher", action="store_true", help="start the watcher in the background (with the app)"
+    )
+    ap.add_argument("--stop-watcher", action="store_true", help="stop the watcher (when the app is stopped)")
     a = ap.parse_args()
-    if a.install_watcher:
-        install_watcher()
+    if a.start_watcher:
+        start_watcher()
+        return 0
+    if a.stop_watcher:
+        stop_watcher()
         return 0
     if a.watch:
         watch()

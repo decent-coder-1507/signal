@@ -214,8 +214,8 @@ step failed silently because Chrome asks "Open SIGNAL social collector?" on ever
 ticked (no saved permission was found), and a script-started link without a real click is blocked outright.
 Now the click only queues the server-side Refresh; its running state is committed before the job is queued and
 cleared when it ends, so any page or reload shows it. For X, the server writes `data/inbox/social/request.json`
-(shared folder, cooldown permitting); a tiny watcher on the laptop (`social_collect.py --watch`, a logon task with
-restart-on-failure, idle 3-second file check) runs the read and reports progress; the worker waits for it (up to
+(shared folder, cooldown permitting); a tiny watcher on the laptop (`social_collect.py --watch`, started with the
+app on request via `--start-watcher`, never at logon; idle 3-second file check) runs the read and reports progress; the worker waits for it (up to
 30 s to start, 6 min to finish) and then continues regardless. Trade-off: one idle background process on the laptop
 instead of a browser prompt per Refresh — chosen because it removes the silent-failure path, works from any device,
 and still reads X only when you press Refresh (90-min cooldown). Chrome must still run for OpenCLI.
