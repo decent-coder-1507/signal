@@ -16,7 +16,13 @@ type LastRun = {
   finished_at: string | null;
   outputs: Record<string, Record<string, unknown> | undefined>;
 };
-type ActionState = { action: string; running: boolean; running_since: string | null; last: LastRun | null };
+type ActionState = {
+  action: string;
+  running: boolean;
+  running_since: string | null;
+  joined?: string | null;
+  last: LastRun | null;
+};
 type SocialStatus = {
   last: { at: string } | null;
   progress: { started: string; done: number; of: number; finished: boolean } | null;
@@ -56,12 +62,15 @@ export function ActionsBar() {
 
   // When a Refresh finishes (seen here even after a reload), bring every view up to date and say what came in.
   const wasRunning = useRef(false);
+  const wasJoined = useRef(false);
   useEffect(() => {
     if (wasRunning.current && all && !all.running) {
       void qc.invalidateQueries();
-      if (all.last) toast(describe(all.last), all.last.status === "ok" ? "good" : "bad");
+      if (wasJoined.current) toast("Your scheduled brief is ready", "good");
+      else if (all.last) toast(describe(all.last), all.last.status === "ok" ? "good" : "bad");
     }
     wasRunning.current = Boolean(all?.running);
+    wasJoined.current = Boolean(all?.joined);
   }, [all, qc, toast]);
 
   async function refresh() {
@@ -85,7 +94,9 @@ export function ActionsBar() {
     ? describe(all?.last)
     : xLive
       ? `Reading X… ${p.done}/${p.of}`
-      : "Fetching feeds and newsletters, building your brief… (safe to reload or close)";
+      : all?.joined
+        ? "Your scheduled brief is being built right now; Refresh waits for it instead of running twice."
+        : "Fetching feeds and newsletters, building your brief… (safe to reload or close)";
   const watcherOff = social.data?.watcher_alive === false;
   return (
     <Card className="mb-3.5 flex flex-wrap items-center gap-3">
