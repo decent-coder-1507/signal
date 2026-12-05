@@ -32,11 +32,11 @@ services:
     ports: ["8710:8710"]
   worker:
     profiles: [full]
-    mem_limit: 1500m   # 2 parallel Claude CLI calls + the embedding model (ADR-031: 4 froze WSL when Windows memory was tight)
+    mem_limit: 2000m   # 3 parallel Claude CLI calls (~350 MB each) + the embedding model (ADR-038; 4 froze WSL, ADR-031)
     build: {context: ., dockerfile: deploy/python.Dockerfile, network: host}
     command: uv run --no-sync arq signal_worker.main.WorkerSettings
     env_file: [{path: .env, required: false}]
-    environment: {SIGNAL_DATABASE_URL: "postgresql+asyncpg://signal:${POSTGRES_PASSWORD:-signal}@db:5432/signal", SIGNAL_REDIS_URL: "redis://redis:6379/0", SIGNAL_USE_REDIS_QUEUE: "true", SIGNAL_RUNNER_CONCURRENCY: "2"}
+    environment: {SIGNAL_DATABASE_URL: "postgresql+asyncpg://signal:${POSTGRES_PASSWORD:-signal}@db:5432/signal", SIGNAL_REDIS_URL: "redis://redis:6379/0", SIGNAL_USE_REDIS_QUEUE: "true", SIGNAL_RUNNER_CONCURRENCY: "3"}
     depends_on: {db: {condition: service_healthy}, redis: {condition: service_healthy}}
     volumes: ["./data:/app/data", "claude_home:/home/signal/.claude"]
   scheduler:
