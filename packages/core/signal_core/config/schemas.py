@@ -334,6 +334,8 @@ class BudgetCfg(Strict):
     daily_cap_overrides: dict[str, int] = {}
     use_batch_api_for: list[str] = []
     task_max_tokens: dict[str, int] = {}
+    # Per-task Claude CLI time limit (s); others use SIGNAL_RUNNER_TIMEOUT_S. Set from observed latencies (ADR-041).
+    task_timeout_s: dict[str, int] = {}
 
     def daily_cap(self, local_day: date) -> int:
         return self.daily_cap_overrides.get(local_day.isoformat(), self.max_calls_per_day)

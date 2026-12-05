@@ -180,13 +180,15 @@ class ClaudeRunnerProvider:
                     stderr=asyncio.subprocess.PIPE,
                     cwd=tempfile.gettempdir(),  # never run inside the repo: no CLAUDE.md pickup
                 )
+                limit = int((meta or {}).get("timeout_s") or self.timeout_s)
                 try:
                     out, err = await asyncio.wait_for(
-                        proc.communicate(flatten_messages(messages).encode("utf-8")), self.timeout_s
+                        proc.communicate(flatten_messages(messages).encode("utf-8")), limit
                     )
                 except TimeoutError as e:
                     proc.kill()
-                    raise LLMError(f"Claude CLI timed out after {self.timeout_s}s") from e
+                    await proc.wait()  # reap it: no zombie claude processes piling up in the container
+                    raise LLMError(f"Claude CLI timed out after {limit}s") from e
                 latency = int((time.monotonic() - t0) * 1000)
             try:
                 payload = json.loads(out.decode("utf-8", "replace"))

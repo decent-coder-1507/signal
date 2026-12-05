@@ -8,7 +8,7 @@ from signal_core.db.models import LLMCall
 from signal_core.db.session import session_scope
 from signal_core.llm import router as llm
 from signal_core.llm.mock import GENERATORS, MockProvider
-from signal_core.llm.provider import BudgetExceeded, LLMInvalidOutput, LLMUnavailable
+from signal_core.llm.provider import BudgetExceeded, LLMError, LLMInvalidOutput, LLMUnavailable
 
 
 async def ledger(db: AsyncSession) -> list[LLMCall]:
@@ -98,3 +98,41 @@ async def test_hard_limit_blocks_scheduled_non_fast_calls(seeded: AsyncSession) 
     )
     assert user.tier == "balanced"
     assert "budget_blocked" in [c.status for c in await ledger(seeded)]
+
+
+class FlakyProvider(MockProvider):
+    """Fails the first `fails` calls the way a hung Claude CLI does, then answers like the mock."""
+
+    def __init__(self, fails: int) -> None:
+        super().__init__()
+        self.fails, self.metas = fails, []  # type: ignore[var-annotated]
+
+    async def complete(self, **kw):  # type: ignore[no-untyped-def,override]
+        self.metas.append(kw.get("meta") or {})
+        if self.fails:
+            self.fails -= 1
+            raise LLMError("Claude CLI timed out after 90s")
+        return await super().complete(**kw)
+
+
+async def test_a_hung_call_is_retried_once_with_the_tasks_time_limit(
+    seeded: AsyncSession, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """ADR-041: a hung or garbled CLI call is retried once, transparently, within the task's own time limit."""
+    from signal_core.config import get_config
+
+    monkeypatch.setitem(get_config().budget.task_timeout_s, "ping", 7)
+    p = FlakyProvider(fails=1)
+    llm.set_provider(p)
+    try:
+        r = await llm.call("ping", {"message": "x"}, session=seeded, use_cache=False)
+        assert r.output.answer
+        rows = await ledger(seeded)
+        assert [c.status for c in rows] == ["error", "ok"] and "retrying once" in (rows[0].error or "")
+        assert [m["timeout_s"] for m in p.metas] == [7, 7]
+
+        llm.set_provider(FlakyProvider(fails=2))  # still failing after the retry: the caller gets the error
+        with pytest.raises(LLMError):
+            await llm.call("ping", {"message": "y"}, session=seeded, use_cache=False)
+    finally:
+        llm.set_provider(None)

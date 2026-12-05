@@ -156,7 +156,13 @@ async def call(
     max_tokens = cfg.budget.task_max_tokens.get(task, tpl.max_tokens)
 
     last_err: str | None = None
-    for attempt in (1, 2):
+    timeout_s = cfg.budget.task_timeout_s.get(task)
+    transient_retries = (
+        1  # a hung or garbled CLI call is retried once before the caller sees an error (ADR-041)
+    )
+    attempt = 0
+    while attempt < 2:
+        attempt += 1
         t0 = time.monotonic()
         try:
             res = await provider.complete(
@@ -166,7 +172,13 @@ async def call(
                 max_tokens=max_tokens,
                 temperature=tpl.temperature,
                 json_schema=json_schema,
-                meta={"task": task, "inputs": inputs, "attempt": attempt, "use_mcp": use_mcp},
+                meta={
+                    "task": task,
+                    "inputs": inputs,
+                    "attempt": attempt,
+                    "use_mcp": use_mcp,
+                    **({"timeout_s": timeout_s} if timeout_s else {}),
+                },
             )
         except LLMUnavailable as e:
             await _ledger(
@@ -189,10 +201,15 @@ async def call(
                 model=model_id,
                 version=tpl.version,
                 status="error",
+                latency=int((time.monotonic() - t0) * 1000),
                 run_id=run_id,
-                error=str(e),
+                error=str(e) + (" (retrying once)" if transient_retries else ""),
                 provider=provider.name,
             )
+            if transient_retries:
+                transient_retries -= 1
+                attempt -= 1  # the retry doesn't use up the repair attempt
+                continue
             raise
         latency = res.latency_ms or int((time.monotonic() - t0) * 1000)
         cost = cost_of(res, model_id, cfg.budget)

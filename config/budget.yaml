@@ -16,6 +16,21 @@ max_calls_per_day: 600         # subscription courtesy cap (5-hour/weekly limits
 # One-day raises (local date → cap); ignored on any other day. 2026-11-28: the old code spent the day on a stale backlog.
 daily_cap_overrides: {"2026-11-28": 1000}
 use_batch_api_for: []          # Batches API not available through the Runner (ADR-001)
+# Claude CLI time limit per task, from the last 7 days' latencies (ADR-041): about 2-3x the slowest successful call.
+# A call that hits its limit is retried once. Interactive tasks stay short, so a hung call is retried quickly.
+task_timeout_s:
+  enrich_items: 300       # p50 110 s, max 174 s: 180 s killed 8% of calls
+  relevance_judge: 240    # max 143 s
+  writer: 90              # p50 18 s, max 40 s
+  angles: 90
+  grader: 60
+  factcheck: 60
+  safety_check: 60
+  story_insight: 120      # max 49 s
+  story_title: 45
+  story_cards: 60
+  brief_topline: 45
+  cluster_tiebreak: 90
 task_max_tokens:
   enrich_items: 6000
   story_insight: 2500
