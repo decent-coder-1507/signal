@@ -25,5 +25,7 @@ class WorkerSettings:
     on_startup = startup
     redis_settings = RedisSettings.from_dsn(get_settings().redis_url)
     max_jobs = 8
-    job_timeout = 1800
+    # A Refresh (X wait + enrichment + full analysis of every story) can run ~20 min on a slow Claude day; a killed
+    # job loses all its work, so the limit leaves a wide margin (enrichment per run is capped in config).
+    job_timeout = 3600
     keep_result = 3600

@@ -22,7 +22,8 @@ async def process(
     session: AsyncSession, now: datetime, run_id: uuid.UUID | None = None, insights: bool = True
 ) -> dict[str, Any]:
     cfg = get_config()
-    e = await enrich_pending(session, now, run_id)
+    # Capped per run, newest first: a backlog drains over several Refreshes instead of making one run too long.
+    e = await enrich_pending(session, now, run_id, limit=get_config().scoring.enrich_per_run)
     c = await cluster_pending(session, now)
     ranked = await score_stories(session, now, run_id)
     out: dict[str, Any] = {

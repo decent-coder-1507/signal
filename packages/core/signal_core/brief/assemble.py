@@ -356,7 +356,11 @@ async def assemble(
     # Every other new story gets the same full analysis as the top picks (ADR-036): SIGNAL ranks and labels,
     # you decide. Only the "Top pick" label differs.
     rest = [s for s in pool if s not in top and (not s.last_shown_at or is_update(s))][:MAX_MORE]
-    missing_rest = [s for s in rest if needs_insight(s, await latest_insight(session, s.id))]
+    # Best-ranked first, capped per run so a big backlog can't make one Refresh too long; the rest show their
+    # extractive summary (marked degraded) and are upgraded automatically on the next run.
+    missing_rest = [s for s in rest if needs_insight(s, await latest_insight(session, s.id))][
+        : cfg.scoring.insights_per_run
+    ]
     if missing_rest:
         await generate_insights(session, missing_rest, run_id)
         await session.flush()
