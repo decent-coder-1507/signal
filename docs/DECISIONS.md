@@ -243,3 +243,19 @@ run: it records a `skipped` run row with the reason, so the recovery never treat
 while a scheduled brief is running joins it instead: the API returns `running` with `joined`, and the Refresh bar
 says so and shows "Your scheduled brief is ready" when it lands. Trade-off: that click does not read X, because the
 scheduled run is already fetching everything else; the next Refresh reads X as usual.
+
+## ADR-040 · SIGNAL reads what short X posts share; "why it matters" reasons from the reader's level (2026-12-06)
+A top pick was "@Ahmed___khaan: Difference between Docker and Kubernetes https://t.co/…". SIGNAL ranked and explained
+the headline alone: the link was never followed, and the post's 1:44 video was dropped from the item. The analysis
+also matched the reader's resume literally ("he already works with Docker, Kubernetes… so nothing new").
+Nothing is excluded or down-ranked for being short; the user asked for that explicitly, since short posts can be the
+useful ones. Instead: (1) the X adapter records the media a post carries ("Media: 1 video (1:44) (not viewed by SIGNAL:
+only the caption is known)"); (2) after screening, relevant X posts with at most 40 words of their own get the page
+they link to read and appended ("Linked page (host): title" + up to 4,000 characters), at most 40 pages per Refresh,
+with no DB connection held while reading. Links are resolved with HEAD requests through known shorteners only, then the
+destination is fetched like any page (SSRF guard, robots.txt). X's own media can't be read this way and is skipped;
+the outcome is stored in `signal_meta.linked`. (3) story_insight v2: first form a picture of the reader (experience,
+day-to-day work, hands-on vs deep, where he is heading); the stack is "used hands-on", not "mastered"; name the angle
+that is new for someone at his level; describe the content, never the container; when only a caption is known, say
+so once. Images and videos are still not viewed. Doing so would mean sending media to Claude, which is a separate
+decision.

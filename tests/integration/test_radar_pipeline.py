@@ -81,7 +81,7 @@ async def test_insights_populated_with_valid_citations(seeded: AsyncSession) -> 
         assert ins.open_questions and ins.actions and 0 <= ins.confidence <= 1
         assert {a["type"] for a in ins.actions} <= {"post", "build", "learn", "watch", "try", "ignore"}
         assert all(c["id"] in members for c in ins.citations)
-        assert ins.prompt_version == "v1" and ins.model
+        assert ins.prompt_version == "v2" and ins.model  # ADR-040
 
 
 async def test_invalid_quote_spans_are_rejected(
