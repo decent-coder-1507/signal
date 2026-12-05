@@ -259,3 +259,18 @@ day-to-day work, hands-on vs deep, where he is heading); the stack is "used hand
 that is new for someone at his level; describe the content, never the container; when only a caption is known, say
 so once. Images and videos are still not viewed. Doing so would mean sending media to Claude, which is a separate
 decision.
+
+## ADR-041 · A hung Claude call no longer breaks a draft (2026-12-06)
+Drafts kept failing with "Internal Server Error". The ledger showed why: a `writer` call that normally takes 18 s
+(slowest successful call 40 s) hung until the runner's flat 180 s limit, nothing retried it, the API turned the error
+into a bare 500, and the request rolled back, losing the typed Ask-me answers. The same flat limit also killed 8% of
+`enrich_items` calls, which legitimately take up to 174 s. Now: (1) each task has its own limit in
+`config/budget.yaml` (`task_timeout_s`, about 2–3x its slowest successful call: writer 90 s, enrich_items 300 s),
+and a timed-out process is reaped; (2) the router retries a failed CLI call (timeout, no JSON) once before the caller
+sees it, without using up the JSON-repair attempt, and both attempts are in the ledger; auth and usage-limit failures
+(`LLMUnavailable`) are not retried; (3) the API answers any remaining Claude failure with a 503 and a plain message
+the page shows; (4) Ask-me answers are committed before writing starts, and sending the same answers again stores
+nothing twice. Worst case for a draft step is now about 90 s + 90 s for a hung writer call, inside the 300 s proxy
+limit. Also: the backend images were 8 days old with newer code copied on top, so a recreated container briefly
+started old code (it crashed on a config file the old image didn't know). The images are rebuilt from the current
+code.

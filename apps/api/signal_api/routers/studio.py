@@ -174,9 +174,10 @@ async def answer(did: uuid.UUID, body: AnswersIn, _: CurrentUser, db: DB) -> dic
     d = await _draft(db, did)
     if body.skip:  # writer must then not pretend to have personal experience
         d.pending_questions = []
-        await studio.generate(db, d)
     else:
-        await studio.answer_questions(db, d.id, body.answers, body.save_to_bank, body.can_name)
+        await studio.save_answers(db, d.id, body.answers, body.save_to_bank, body.can_name)
+    await db.commit()  # the answers are kept even if writing fails; pressing again reuses them (ADR-041)
+    await studio.produce(db, d)
     return await draft_out(db, d, versions=True)
 
 

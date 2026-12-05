@@ -275,11 +275,31 @@ async def answer_questions(
     can_name: bool = False,
 ) -> Draft:
     """Ask-me answers become raw-material entries (with his consent) — the only legitimate personal facts."""
+    d = await save_answers(session, draft_id, answers, save_to_bank, can_name)
+    await produce(session, d)
+    return d
+
+
+async def save_answers(
+    session: AsyncSession,
+    draft_id: uuid.UUID,
+    answers: dict[str, str],
+    save_to_bank: bool = True,
+    can_name: bool = False,
+) -> Draft:
+    """Store the answers on the draft without writing it, so the caller can commit them before any Claude call
+    (ADR-041). Sending the same answers again (a retry) stores nothing twice."""
     d = await session.get(Draft, draft_id)
     if d is None:
         raise LookupError("draft not found")
     raw_ids = list((d.ready_override or {}).get("_answer_raw_ids", []))
-    texts = [a.strip() for a in answers.values() if a and a.strip()]
+    have = set()
+    if raw_ids:
+        rows = await session.execute(
+            select(RawMaterial.text).where(RawMaterial.id.in_([uuid.UUID(x) for x in raw_ids]))
+        )
+        have = {t.strip() for t in rows.scalars()}
+    texts = [a.strip() for a in answers.values() if a and a.strip() and a.strip() not in have]
     if texts:
         vecs = await get_embedder().embed(texts)
         for t, v in zip(texts, vecs, strict=True):
@@ -297,7 +317,6 @@ async def answer_questions(
     d.pending_questions = []
     d.ready_override = {**(d.ready_override or {}), "_answer_raw_ids": raw_ids}
     await session.flush()
-    await produce(session, d)
     return d
 
 

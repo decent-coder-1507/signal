@@ -226,3 +226,45 @@ async def test_raw_bank_reference_posts_series_calendar(client: httpx.AsyncClien
     assert s.status_code == 201
     cal = (await client.get("/calendar")).json()
     assert cal["goals"]["linkedin"]["goal"] == 3 and cal["series"][0]["name"] == "Build Log Friday"
+
+
+async def test_a_failed_draft_keeps_your_answers_and_says_so(
+    client: httpx.AsyncClient, seeded: AsyncSession
+) -> None:
+    """ADR-041: when Claude fails even after its retry, the page gets a clear 503, the answers stay saved, and
+    pressing again writes the draft without storing the answers twice."""
+    from signal_core.llm import router as llm
+    from signal_core.llm.mock import MockProvider
+    from signal_core.llm.provider import LLMError
+
+    class WriterDown(MockProvider):
+        async def complete(self, **kw):  # type: ignore[no-untyped-def,override]
+            if (kw.get("meta") or {}).get("task") == "writer":
+                raise LLMError("Claude CLI timed out after 90s")
+            return await super().complete(**kw)
+
+    story = await nimbus_story(seeded)
+    angles = (
+        await client.post("/studio/angles", json={"seed_type": "story", "seed_id": str(story.id)})
+    ).json()
+    personal = next(a for a in angles if a["needs_input"])
+    d = (
+        await client.post(
+            "/studio/drafts", json={"content_idea_id": personal["id"], "platforms": ["linkedin"]}
+        )
+    ).json()[0]
+    q = d["pending_questions"][0]["question"]
+    answer = "Last month our team cut RAG latency by 40% after moving retrieval to Postgres"
+    llm.set_provider(WriterDown())
+    try:
+        r = await client.post(f"/studio/drafts/{d['id']}/answer", json={"answers": {q: answer}})
+    finally:
+        llm.set_provider(None)
+    assert r.status_code == 503 and "press it again" in r.json()["detail"]
+    q_rows = select(RawMaterial).where(RawMaterial.origin == "ask_me")
+    assert [x.text for x in (await seeded.execute(q_rows)).scalars()] == [answer]
+
+    r2 = await client.post(f"/studio/drafts/{d['id']}/answer", json={"answers": {q: answer}})
+    assert r2.status_code == 200 and r2.json()["current"] is not None
+    seeded.expire_all()
+    assert [x.text for x in (await seeded.execute(q_rows)).scalars()] == [answer]  # not stored twice
