@@ -90,7 +90,12 @@ async def test_brief_provenance_on_demand_and_routine(
     assert p["degraded"] is b["degraded"] and p["generated_at"]
     assert (await news_client.get(f"/briefs/{uuid.uuid4()}/provenance")).status_code == 404
 
-    # A routine brief attributes exactly the ledger rows tagged with its run.
+
+async def test_routine_brief_provenance_counts_its_run(
+    news_client: httpx.AsyncClient, seeded: AsyncSession
+) -> None:
+    # A routine brief attributes exactly the ledger rows tagged with its run. (Its own test: right after an
+    # on-demand brief the routine would reuse that brief, ADR-036, and there would be no run to attribute.)
     routines = {r["name"]: r for r in (await news_client.get("/routines")).json()}
     run = (await news_client.post(f"/routines/{routines['daily_brief']['id']}/run-now")).json()
     rid = run["outputs"]["assemble_brief"]["brief_id"]
