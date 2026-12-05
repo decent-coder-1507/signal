@@ -155,20 +155,25 @@ async def step_ingest_group(ctx: StepContext) -> dict[str, Any]:
     if not groups:
         raise ValueError(f"unknown source group '{g}'")
     x_wait = None
-    if "x" in groups and ctx.params.get("wait_for_x"):
+    waiting = "x" in groups and bool(ctx.params.get("wait_for_x"))
+    # Feeds and newsletters first, while the laptop reads X in parallel; then collect X (ADR-038). A pass that
+    # finished during the feed fetch is still recognised: wait_for_x matches on the Refresh's queued_at.
+    first = groups - {"x"} if waiting else groups
+    results = await ingest_all_due(ctx.now, groups=first) if first else []
+    if waiting:
         x_wait = await wait_for_x(
             datetime.fromisoformat(str(ctx.params.get("queued_at") or ctx.now.isoformat()))
         )
-    results = await ingest_all_due(ctx.now, groups=groups)
+        results += await ingest_all_due(ctx.now, groups={"x"})
     srcs = [r for r in results if r["source"] != "_screen"]
-    screen = next((r for r in results if r["source"] == "_screen"), {})
+    screens = [r for r in results if r["source"] == "_screen"]
     return {
         "group": g,
         "sources": len(srcs),
         "found": sum(r["found"] for r in srcs),
         "new_items": sum(r["new"] for r in srcs),
-        "passed_prefilter": screen.get("passed", 0),
-        "duplicates": screen.get("duplicates", 0),
+        "passed_prefilter": sum(r.get("passed", 0) for r in screens),
+        "duplicates": sum(r.get("duplicates", 0) for r in screens),
         "errors": [r["source"] for r in srcs if r["status"] == "error"],
         "x": x_wait,
     }
