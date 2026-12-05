@@ -41,6 +41,7 @@ def load_job_modules() -> None:
         "signal_core.radar.jobs",
         "signal_core.routines.engine",
         "signal_core.lab.sprint",
+        "signal_core.brief.steps",
     ):
         try:
             importlib.import_module(mod)

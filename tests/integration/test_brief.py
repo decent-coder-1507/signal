@@ -105,6 +105,27 @@ async def test_the_brief_shows_everything_new_once(seeded: AsyncSession) -> None
     assert again.id == b.id
 
 
+async def test_the_refresh_brief_shows_at_once_and_fills_in(seeded: AsyncSession) -> None:
+    """ADR-038: the Refresh defers the other stories' analyses to a follow-up job; the job fills every one in."""
+    from signal_core.brief.assemble import fill_brief
+
+    await prepare(seeded)
+    b = await assemble(seeded, NOW + timedelta(hours=1), "daily", {"defer_more": True})
+    brief_id, content = b.id, b.content
+    await seeded.commit()  # the Refresh run commits; then the fill job starts
+    pending = [m for m in content["more"] if m["pending"]]
+    assert pending and content["filling"] == len(pending)
+    assert all(c["why_you"] for c in content["stories"])  # top picks are analysed before the brief is shown
+    order = [m["story_id"] for m in content["more"]]
+    out = await fill_brief(brief_id)
+    assert out["filled"] == len(pending)
+    seeded.expire_all()
+    filled = await seeded.get(Brief, brief_id)
+    assert filled is not None and filled.content["filling"] == 0
+    assert [m["story_id"] for m in filled.content["more"]] == order  # SIGNAL's ranking is kept
+    assert all(not m["pending"] and m["why_you"] and m["top_pick"] is False for m in filled.content["more"])
+
+
 async def test_second_brief_is_quiet_day_not_repeats(seeded: AsyncSession) -> None:
     await prepare(seeded)
     first = await assemble(seeded, NOW + timedelta(hours=1))

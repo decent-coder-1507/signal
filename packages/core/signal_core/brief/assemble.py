@@ -7,6 +7,7 @@ watches triggered · cards due · quiet-day evergreen deep-dive when nothing cle
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from datetime import datetime, timedelta
 from typing import Any
@@ -74,6 +75,68 @@ def _card(s: Story, ins: StoryInsight | None, update: bool, exploration: bool = 
         ][:6],
         "degraded": bool(ins and ins.degraded),
     }
+
+
+FILL_BATCH = 6  # analyses written per commit, so the Brief page fills in as they land
+FILL_WAIT_S = 90  # the job can start before the Refresh run commits the brief: wait this long for it
+
+
+async def fill_brief(brief_id: uuid.UUID) -> dict[str, Any]:
+    """Write the full analysis for every story still marked pending in a brief, a few at a time, committing after
+    each batch so the page updates as they land (ADR-038). Indicators and order stay as SIGNAL ranked them."""
+    import asyncio
+
+    from signal_core.db.session import session_scope
+
+    loop = asyncio.get_running_loop()
+    t0 = loop.time()
+    while True:
+        async with session_scope() as s:
+            b = await s.get(Brief, brief_id)
+            if b is not None:
+                todo = [m["story_id"] for m in (b.content or {}).get("more", []) if m.get("pending")]
+                break
+        if loop.time() - t0 > FILL_WAIT_S:
+            return {"skipped": "brief not found"}
+        await asyncio.sleep(3)
+    done = 0
+    for k in range(0, len(todo), FILL_BATCH):
+        ids = [uuid.UUID(x) for x in todo[k : k + FILL_BATCH]]
+        async with session_scope() as s:
+            stories = list((await s.execute(select(Story).where(Story.id.in_(ids)))).scalars())
+            with contextlib.suppress(
+                LLMError, BudgetExceeded
+            ):  # these keep their summary; next Refresh upgrades
+                await generate_insights(s, stories, None)
+            await s.flush()
+            b = await s.get(Brief, brief_id)
+            if b is None:
+                return {"skipped": "brief deleted"}
+            content = dict(b.content)
+            more = []
+            for m in content.get("more", []):
+                if m.get("pending") and uuid.UUID(m["story_id"]) in ids:
+                    st = next((x for x in stories if x.id == uuid.UUID(m["story_id"])), None)
+                    ins = await latest_insight(s, st.id) if st else None
+                    if st is not None and ins is not None:
+                        fresh = _card(st, ins, bool(m.get("update")), False)
+                        keep = {
+                            k2: m[k2]
+                            for k2 in ("top_pick", "score", "post_type", "sources", "flags")
+                            if k2 in m
+                        }
+                        m = {
+                            **fresh,
+                            **keep,
+                            "one_line": first_sentence(ins.what_happened) or m.get("one_line"),
+                        }
+                    m = {**m, "pending": False}
+                    done += 1
+                more.append(m)
+            content["more"] = more
+            content["filling"] = sum(1 for m in more if m.get("pending"))
+            b.content = content
+    return {"filled": done}
 
 
 MAX_MORE = 200  # "everything else" list cap (a very busy day); far above a normal day's count
@@ -361,9 +424,11 @@ async def assemble(
     missing_rest = [s for s in rest if needs_insight(s, await latest_insight(session, s.id))][
         : cfg.scoring.insights_per_run
     ]
-    if missing_rest:
+    defer = bool(params.get("defer_more"))  # the Refresh: show the brief now, fill these in a follow-up job
+    if missing_rest and not defer:
         await generate_insights(session, missing_rest, run_id)
         await session.flush()
+    pending = {s.id for s in missing_rest} if defer else set()
     lines = await story_one_liners(session, [s.id for s in rest])
     sizes = await story_sizes(session, [s.id for s in rest])
     floor = min_score - cfg.profile.brief.near_miss_margin
@@ -377,6 +442,7 @@ async def assemble(
             {
                 **_card(s, ins, is_update(s), False),
                 "top_pick": False,
+                "pending": s.id in pending,  # full analysis on its way (brief_fill job)
                 "one_line": first_sentence(ins.what_happened) if ins.what_happened else lines.get(s.id, ""),
                 "score": round(float(s.final_score), 2),
                 "post_type": t,
@@ -486,6 +552,7 @@ async def assemble(
         "learn": learn,
         "quick_hits": quick,
         "more": more,  # every other new story, ranked, with indicators
+        "filling": sum(1 for m in more if m.get("pending")),  # analyses still being written in the background
         "filtered": filtered,  # items the relevance filter judged off-topic since the last brief
         "watches": watches,
         "cards_due": int(cards_due),

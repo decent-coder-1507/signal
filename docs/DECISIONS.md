@@ -219,3 +219,16 @@ app on request via `--start-watcher`, never at logon; idle 3-second file check) 
 30 s to start, 6 min to finish) and then continues regardless. Trade-off: one idle background process on the laptop
 instead of a browser prompt per Refresh — chosen because it removes the silent-failure path, works from any device,
 and still reads X only when you press Refresh (90-min cooldown). Chrome must still run for OpenCLI.
+
+## ADR-038 · A faster Refresh: brief first, X alongside the feeds, 3 Claude calls at once (2026-12-05)
+A timed Refresh took about 24 minutes, mostly waiting: X read (~3 min) before any feed was fetched, then ~10 min of
+analyses for every listed story before the brief appeared, at 2 Claude calls at a time. Three changes:
+(1) The Refresh writes the full analysis for the **top picks** only, then commits the brief, so it is readable as soon
+as the run ends. The other stories show their summary with an "Analysing…" badge, and a follow-up `brief_fill` job
+writes their analyses 6 at a time, committing after each batch; the Brief page refetches every 8 s while
+`content.filling > 0`. Ranking and badges are unchanged. A failed batch keeps its summary and the next Refresh
+upgrades it (the same rule as before). (2) The feeds and newsletters are fetched while the laptop reads X; the worker
+waits for X only after that, matching on the Refresh's `queued_at`, so a pass that finished early still counts.
+(3) The worker runs 3 Claude CLI processes at once (it was 2), with its memory limit raised from 1500 MB to 2000 MB
+(about 350 MB per process plus the embedding model). Four at once froze WSL earlier (ADR-031), so 3 is the ceiling.
+Total Claude work per Refresh is unchanged; it only overlaps more.
