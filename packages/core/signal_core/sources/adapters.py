@@ -580,6 +580,26 @@ def _when(v: Any) -> datetime | None:
     return _iso(v)
 
 
+def _media_note(row: dict[str, Any]) -> str:
+    """What media a post carries, so the analysis knows what it could not see (ADR-040)."""
+    if not row.get("has_media"):
+        return ""
+    urls = [str(u) for u in (row.get("media_urls") or []) if u]
+    durations = [d for d in (row.get("media_durations") or []) if isinstance(d, (int, float))]
+    videos = [d for d in durations if d > 0] or [0 for u in urls if ".mp4" in u or "video" in u]
+    images = max(0, len(urls) - len(videos))
+    parts = []
+    if videos:
+        secs = [int(d / 1000) for d in videos if d]
+        length = f" ({secs[0] // 60}:{secs[0] % 60:02d})" if len(videos) == 1 and secs else ""
+        parts.append(f"{len(videos)} video{'s' if len(videos) > 1 else ''}{length}")
+    if images:
+        parts.append(f"{images} image{'s' if images > 1 else ''}")
+    if not parts:
+        parts.append("media")
+    return "Media: " + " and ".join(parts) + " (not viewed by SIGNAL: only the caption is known)"
+
+
 def social_entry(platform: str, row: dict[str, Any]) -> RawEntry | None:
     """One OpenCLI row -> RawEntry. Field names vary between OpenCLI versions, so several are tried; rows without
     text or an id, and promoted posts, are dropped."""
@@ -611,6 +631,9 @@ def social_entry(platform: str, row: dict[str, Any]) -> RawEntry | None:
         quoted = _pick(quoted, "text", "full_text")
     if isinstance(quoted, str) and quoted.strip():
         extra.append("Quoting: " + quoted.strip())
+    media = _media_note(row)
+    if media:
+        extra.append(media)
     card = row.get("card")
     if isinstance(card, dict):
         card_txt = " — ".join(str(v) for v in (card.get("title"), card.get("description")) if v)

@@ -192,6 +192,15 @@ class AskCfg(Strict):
     query_prefix: str = ""  # e.g. the BGE retrieval instruction; must match how items were embedded (none)
 
 
+class PostLinksCfg(Strict):
+    """Reading the page a short X post links to (ADR-040), so SIGNAL ranks and explains what was shared."""
+
+    enabled: bool = True
+    max_post_words: int = Field(40, ge=5)  # only posts with at most this many words of their own
+    per_run: int = Field(40, ge=0, le=200)  # pages read per Refresh, relevant posts only
+    max_chars: int = Field(4000, ge=500)  # page text kept with the post
+
+
 class ScoringCfg(Strict):
     weights: Weights
     prefilter_min: float = Field(0.25, ge=0, le=1)
@@ -224,6 +233,7 @@ class ScoringCfg(Strict):
     exploration_slot: bool = True
     feedback_max_weight_shift_per_month: float = 0.2
     lab_spark_threshold: float = 6.5
+    post_links: PostLinksCfg = PostLinksCfg()
 
     def cluster_for(self, embedder: str) -> ClusterCfg:
         return self.cluster.model_copy(update=self.cluster_overrides.get(embedder, {}))

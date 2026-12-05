@@ -84,6 +84,15 @@ async def ingest_all_due(
     # Screen (dedupe + prefilter) once everything is committed, sequentially and oldest-first.
     async with session_scope() as s:
         sc = await screen_new_items(s, now)
+    linked: dict[str, int] = {}
+    if sc.passed_ids and not get_settings().is_mock:
+        # Short X posts that passed: read the page they link to, so ranking and analysis see what was shared.
+        from signal_core.radar.postlinks import read_post_links
+
+        async with PoliteClient(
+            concurrency=get_settings().http_concurrency, timeout_s=get_settings().http_timeout_s
+        ) as pc:
+            linked = await read_post_links(sc.passed_ids, pc)
     results.append(
         {
             "source": "_screen",
@@ -93,6 +102,7 @@ async def ingest_all_due(
             "passed": sc.passed,
             "duplicates": sc.duplicates,
             "prefiltered_out": sc.prefiltered_out,
+            "links_read": linked.get("read", 0),
             "error": None,
         }
     )

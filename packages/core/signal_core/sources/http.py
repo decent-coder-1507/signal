@@ -27,6 +27,8 @@ MAX_REDIRECTS = 5
 # Only the well-known NAT64 prefix has a fixed /96 layout (RFC 6052); local-use 64:ff9b:1::/48 stays blocked.
 NAT64_WKP = ipaddress.ip_network("64:ff9b::/96")
 REDIRECT_CODES = {301, 302, 303, 307, 308}
+# Link shorteners PoliteClient.resolve follows (ADR-040); anything else is a destination.
+SHORTENERS = {"t.co", "bit.ly", "buff.ly", "ow.ly", "lnkd.in", "tinyurl.com", "dlvr.it", "trib.al", "goo.gl"}
 
 
 class BlockedURL(PermissionError):
@@ -176,6 +178,24 @@ class PoliteClient:
         return await self._get(
             url, params=params, headers=headers, etag=etag, last_modified=last_modified, timeout=timeout
         )
+
+    async def resolve(self, url: str, timeout: float = 10.0) -> str:
+        """Where a short link leads: HEAD requests through link shorteners only (t.co, bit.ly, ...), each hop checked
+        like any fetch. Stops at the first real destination without requesting it, so the page fetch that follows
+        checks robots.txt there."""
+        for _ in range(MAX_REDIRECTS + 1):
+            host = urlsplit(url).netloc.lower()
+            if host not in SHORTENERS:
+                return url
+            if self.guard:
+                await assert_public_url(url)
+            await self._space(host)
+            async with self._sem:
+                r = await self._client.head(url, timeout=timeout, follow_redirects=False)
+            if r.status_code not in REDIRECT_CODES or "location" not in r.headers:
+                return url
+            url = urljoin(url, r.headers["location"])
+        raise BlockedURL(f"too many redirects ({MAX_REDIRECTS})")
 
     async def _get_validated(self, url: str, **kw: Any) -> httpx.Response:
         for _ in range(MAX_REDIRECTS + 1):

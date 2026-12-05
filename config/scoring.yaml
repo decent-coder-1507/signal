@@ -32,6 +32,7 @@ novelty_window_days: 14
 insight_top_n: 12        # the brief writes any missing insight for the stories it picks
 insights_per_run: 60       # full analyses per brief beyond the top picks (rest upgraded next run)
 enrich_per_run: 120        # items enriched per Refresh, newest first (keeps a run ~15-20 min; a backlog drains over runs)
+post_links: {enabled: true, max_post_words: 40, per_run: 40, max_chars: 4000}  # ADR-040: read what short X posts link to
 enrich_max_age_hours: 96   # never spend Claude on items older than 4 days (the brief looks back 36-60 h)
 llm_relevance_top_n: 60
 exploration_slot: true
