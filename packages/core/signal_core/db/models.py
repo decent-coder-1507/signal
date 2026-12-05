@@ -331,7 +331,7 @@ class Run(Row):
     __tablename__ = "runs"
     routine_id: Mapped[uuid.UUID | None] = fk("routines", nullable=True, ondelete="SET NULL")
     name: Mapped[str] = mapped_column(String(128), default="")
-    status: Mapped[str] = mapped_column(String(16), default="running")  # running|ok|error|degraded
+    status: Mapped[str] = mapped_column(String(16), default="running")  # running|ok|error|degraded|skipped
     started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     finished_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     cost_usd: Mapped[float] = mapped_column(Float, default=0.0)

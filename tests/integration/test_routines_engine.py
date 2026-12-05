@@ -87,3 +87,26 @@ async def test_claimed_but_never_started_routine_is_recovered(seeded: AsyncSessi
     assert "t_fresh" not in names  # within the 20-minute grace: may still be queued
     assert "t_stale" not in names  # older than 24 h: never resurrect a stale slot
     assert "t_done" not in names  # a run started at the claim time
+
+
+async def test_only_one_fetch_and_brief_run_at_a_time(seeded: AsyncSession) -> None:
+    """ADR-039: a scheduled brief that finds a Refresh running skips its slot (recorded, so it is never 'recovered'
+    into a second, competing run later); the lock is released when the run ends."""
+    import uuid
+
+    daily = (await seeded.execute(select(Routine).where(Routine.name == "daily_brief"))).scalar_one()
+    assert engine.is_pipeline(daily)
+    claimed = datetime(2026, 11, 6, 2, 0, tzinfo=UTC)
+    daily.last_run_at = claimed
+    rid = daily.id
+    await seeded.commit()
+    async with engine.pipeline_lock() as got:  # a Refresh in progress
+        assert got
+        async with engine.pipeline_lock() as second:
+            assert not second
+        run_id = await engine.run_routine(str(rid), now=claimed.isoformat())
+    run = await seeded.get(Run, uuid.UUID(run_id))
+    assert run is not None and run.status == "skipped" and "another Refresh" in (run.log or "")
+    assert rid not in {r.id for r in await engine.lost_routines(seeded, claimed + timedelta(hours=1))}
+    async with engine.pipeline_lock() as got:
+        assert got  # released once the run ended

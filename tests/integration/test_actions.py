@@ -110,3 +110,22 @@ async def test_the_server_waits_for_the_x_pass_the_page_launched(
         json.dumps({"started": now.isoformat(), "done": 9, "of": 9, "finished": True})
     )
     assert await jobs.wait_for_x(now) == "read 9/9"
+
+
+async def test_a_refresh_during_a_scheduled_brief_joins_it(
+    client: httpx.AsyncClient, seeded: AsyncSession
+) -> None:
+    """ADR-039: one fetch-and-brief run at a time; a click while the scheduled brief runs waits for it."""
+    from signal_core.routines.engine import set_running
+
+    daily = (await seeded.execute(select(Routine).where(Routine.name == "daily_brief"))).scalar_one()
+    await set_running(str(daily.id), True)
+    try:
+        r = (await client.post("/actions/all")).json()
+        assert r["running"] and not r["queued"] and r["joined"] == "daily_brief"
+        listed = {a["action"]: a for a in (await client.get("/actions")).json()}
+        assert listed["all"]["running"] and listed["all"]["joined"] == "daily_brief"
+    finally:
+        await set_running(str(daily.id), False)
+    listed = {a["action"]: a for a in (await client.get("/actions")).json()}
+    assert not listed["all"]["running"] and listed["all"]["joined"] is None

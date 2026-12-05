@@ -16,7 +16,7 @@ from sqlalchemy import desc, select
 from signal_api.deps import DB, CurrentUser
 from signal_core.db.models import Routine, Run
 from signal_core.jobs import enqueue
-from signal_core.routines.engine import running_since, set_running
+from signal_core.routines.engine import is_pipeline, pipeline_running, running_since, set_running
 
 router = APIRouter(tags=["actions"])
 
@@ -65,17 +65,24 @@ def _running(run: Run | None, now: datetime) -> bool:
 @router.get("/actions")
 async def list_actions(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
     now = datetime.now(UTC)
+    busy = await pipeline_running(
+        db, now
+    )  # a scheduled brief counts: a Refresh click would join it (ADR-039)
     out = []
     for action, label in ACTIONS.items():
         r = (await db.execute(select(Routine).where(Routine.name == f"action_{action}"))).scalar_one_or_none()
         run = await _last_run(db, r) if r else None
         since = await running_since(db, str(r.id), now) if r else None
+        joined = None
+        if since is None and action == "all" and busy and busy[0].name != "action_all":
+            joined, since = busy[0].name, busy[1]
         out.append(
             {
                 "action": action,
                 "label": label,
                 "running": since is not None or _running(run, now),
                 "running_since": since.isoformat() if since else None,
+                "joined": joined,  # the scheduled routine this Refresh is waiting on, if any
                 "last": _run_out(run),
             }
         )
@@ -94,6 +101,17 @@ async def start_action(action: str, _: CurrentUser, db: DB, body: ActionIn | Non
     run = await _last_run(db, r)
     if _running(run, now) or await running_since(db, str(r.id), now):
         return {"action": action, "queued": False, "running": True, "last": _run_out(run)}
+    busy = await pipeline_running(db, now) if is_pipeline(r) else None
+    if (
+        busy
+    ):  # a scheduled brief is fetching and building right now: join it instead of a second, competing run
+        return {
+            "action": action,
+            "queued": False,
+            "running": True,
+            "joined": busy[0].name,
+            "last": _run_out(run),
+        }
     await db.commit()
     await set_running(str(r.id), True)  # visible to every page at once, before the worker picks it up
     # X: the server asks the watcher on the laptop for a read (cooldown permitting) and the worker waits for it.

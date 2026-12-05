@@ -7,7 +7,8 @@ Steps are registered by the engines (`@step("score")`). The scheduler finds due 
 from __future__ import annotations
 
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -172,15 +173,94 @@ async def running_since(session: AsyncSession, routine_id: str, now: datetime) -
     return since if now - since < RUNNING_STALE else None
 
 
+# Routines with any of these steps fetch sources or build a brief. Only one runs at a time (ADR-039): two at once
+# (a scheduled brief recovered during a Refresh) halved each other's Claude slots and made two briefs.
+PIPELINE_STEPS = frozenset({"ingest_group", "ingest_due_sources", "assemble_brief"})
+PIPELINE_LOCK_KEY = 0x5164_0001  # Postgres advisory lock id; held by the worker for the whole run
+
+
+def is_pipeline(r: Routine) -> bool:
+    return bool(PIPELINE_STEPS & set(r.steps or []))
+
+
+@asynccontextmanager
+async def pipeline_lock() -> AsyncIterator[bool]:
+    """Try to take the pipeline lock for the duration of a run; yields whether it was taken. A session-level
+    advisory lock on its own connection, so a worker that dies releases it at once (no stale marker to wait out)."""
+    from sqlalchemy import text
+
+    from signal_core.db.session import get_engine
+
+    async with get_engine().connect() as conn:
+        got = bool(
+            (await conn.execute(text("select pg_try_advisory_lock(:k)"), {"k": PIPELINE_LOCK_KEY})).scalar()
+        )
+        await conn.commit()
+        try:
+            yield got
+        finally:
+            if got:
+                try:
+                    await conn.execute(text("select pg_advisory_unlock(:k)"), {"k": PIPELINE_LOCK_KEY})
+                    await conn.commit()
+                except Exception:
+                    await (
+                        conn.invalidate()
+                    )  # never hand a connection that still holds the lock back to the pool
+
+
+async def pipeline_running(session: AsyncSession, now: datetime) -> tuple[Routine, datetime] | None:
+    """The pipeline routine queued or running now, if any (from the running markers), for the pages."""
+    for r in (await session.execute(select(Routine))).scalars():
+        if is_pipeline(r) and (since := await running_since(session, str(r.id), now)):
+            return r, since
+    return None
+
+
+async def _record_skip(routine_id: str, now: datetime | None, why: str) -> str:
+    """A run row for a slot skipped because another pipeline run held the lock, so the scheduler doesn't treat
+    the slot as lost and re-run it later."""
+    async with session_scope() as s:
+        r = await s.get(Routine, uuid.UUID(routine_id))
+        if r is None:
+            raise LookupError(f"routine {routine_id} not found")
+        at = now or datetime.now(UTC)
+        stamp = datetime.now(UTC).isoformat(timespec="seconds")
+        run = Run(routine_id=r.id, name=r.name, status="skipped", started_at=at, finished_at=at, outputs={})
+        run.log = f"{stamp} skipped: {why}"
+        s.add(run)
+        await s.flush()
+        log.info("routine_skipped", routine=r.name, reason=why)
+        return str(run.id)
+
+
 @job("run_routine")
 async def run_routine(routine_id: str, now: str | None = None, params: dict[str, Any] | None = None) -> str:
+    at = datetime.fromisoformat(now) if now else None
+    async with session_scope() as s:
+        r = await s.get(Routine, uuid.UUID(routine_id))
+        if r is None:
+            raise LookupError(f"routine {routine_id} not found")
+        pipeline = is_pipeline(r)
+    if not pipeline:
+        return await _run(routine_id, at, params)
+    async with pipeline_lock() as got:
+        if not got:
+            await set_running(routine_id, False)  # a Refresh queued by the page joins the run in progress
+            return await _record_skip(
+                routine_id, at, "another Refresh or brief was running; its brief covers this"
+            )
+        return await _run(routine_id, at, params)
+
+
+async def _run(routine_id: str, at: datetime | None, params: dict[str, Any] | None) -> str:
     await set_running(routine_id, True)
     try:
         async with session_scope() as s:
             r = await s.get(Routine, uuid.UUID(routine_id))
             if r is None:
                 raise LookupError(f"routine {routine_id} not found")
-            run = await execute(s, r, datetime.fromisoformat(now) if now else None, params)
+            run = await execute(s, r, at, params)
             return str(run.id)
     finally:
         await set_running(routine_id, False)

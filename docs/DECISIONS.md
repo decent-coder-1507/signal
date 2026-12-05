@@ -232,3 +232,14 @@ waits for X only after that, matching on the Refresh's `queued_at`, so a pass th
 (3) The worker runs 3 Claude CLI processes at once (it was 2), with its memory limit raised from 1500 MB to 2000 MB
 (about 350 MB per process plus the embedding model). Four at once froze WSL earlier (ADR-031), so 3 is the ceiling.
 Total Claude work per Refresh is unchanged; it only overlaps more.
+
+## ADR-039 · One fetch-and-brief run at a time (2026-12-05)
+The first timed Refresh after ADR-038 overlapped the scheduled weekend brief. That brief had been cut off by a worker
+restart and was re-run by the lost-routine recovery. The two runs shared the 3 Claude slots, did the same fetching
+twice, and produced two briefs, the newer replacing the Refresh one on the Brief page. Now every routine with an
+`ingest_group`, `ingest_due_sources` or `assemble_brief` step holds one Postgres advisory lock for the whole run. It is
+held on the worker's own connection, so a dying worker releases it at once. A run that cannot take the lock is not
+run: it records a `skipped` run row with the reason, so the recovery never treats the slot as lost. A Refresh clicked
+while a scheduled brief is running joins it instead: the API returns `running` with `joined`, and the Refresh bar
+says so and shows "Your scheduled brief is ready" when it lands. Trade-off: that click does not read X, because the
+scheduled run is already fetching everything else; the next Refresh reads X as usual.
