@@ -12,6 +12,7 @@ export function StoryBadges({
   nearMiss,
   topPick,
   flags,
+  pending,
 }: {
   ring: string;
   update?: boolean;
@@ -23,6 +24,7 @@ export function StoryBadges({
   nearMiss?: boolean;
   topPick?: boolean;
   flags?: string[];
+  pending?: boolean;
 }) {
   return (
     <div className="flex flex-wrap gap-1">
@@ -73,7 +75,12 @@ export function StoryBadges({
           Outside your usual
         </Badge>
       )}
-      {degraded && (
+      {pending && (
+        <Badge tone="info" title="SIGNAL is writing the full analysis for this one now; it fills in on its own">
+          Analysing…
+        </Badge>
+      )}
+      {degraded && !pending && (
         <Badge tone="warn" title="AI analysis was unavailable; ranked by deterministic scores">
           Degraded
         </Badge>

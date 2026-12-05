@@ -10,7 +10,12 @@ export function errMsg(e: unknown): string {
 }
 
 export function useLatestBrief() {
-  return useQuery({ queryKey: ["brief", "latest"], queryFn: () => get<Brief | null>("/briefs/latest") });
+  return useQuery({
+    queryKey: ["brief", "latest"],
+    queryFn: () => get<Brief | null>("/briefs/latest"),
+    // ADR-038: the brief shows at once and its other stories' analyses land in the background; follow them in.
+    refetchInterval: (q) => (q.state.data?.content?.filling ? 8000 : false),
+  });
 }
 
 export function useToday() {

@@ -209,6 +209,12 @@ function BriefView({ brief }: { brief: Brief }) {
           Badges tell you how to take each one.
         </p>
       )}
+      {(c.filling ?? 0) > 0 && (
+        <p className="mb-2 flex items-center gap-1.5 text-xs text-info" role="status" data-testid="brief-filling">
+          <RefreshCw size={12} className="animate-spin" aria-hidden />
+          Analysing {c.filling} more {c.filling === 1 ? "story" : "stories"}… they fill in here as they finish.
+        </p>
+      )}
       <ol className="space-y-3.5" aria-label="Stories, ranked">
         {stories.map((s, i) => (
           <li key={s.story_id}>
@@ -432,6 +438,7 @@ function StoryCardView({
             nearMiss={s.near_miss}
             topPick={s.top_pick}
             flags={s.flags}
+            pending={s.pending}
           />
         </div>
         {idx.size > 0 && <span className="hidden shrink-0 font-mono text-[11px] text-muted sm:inline">{idx.size} src</span>}

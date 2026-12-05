@@ -29,6 +29,8 @@ export type BriefStory = {
   post_type?: string;
   near_miss?: boolean;
   top_pick?: boolean;
+  /** ADR-038: full analysis still being written in the background (brief_fill job). */
+  pending?: boolean;
   flags?: string[];
   sources?: number;
   citations: Citation[];
@@ -45,6 +47,8 @@ export type BriefContent = {
   quick_hits: { story_id: string; title: string; ring: string; one_line: string }[];
   /** ADR-036: every other new story, with the same analysis as the top picks (top_pick false). */
   more?: BriefStory[];
+  /** ADR-038: how many of `more` are still being analysed; the page refetches until 0. */
+  filling?: number;
   /** Items the relevance filter judged off-topic since the last brief, with a one-line summary. */
   filtered?: { item_id: string; title: string; url: string; source: string; relevance: number; closest_topic: string | null; summary?: string }[];
   watches: { watch: string; story_id: string; title: string; explanation: string; urgency: string }[];
