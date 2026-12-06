@@ -296,3 +296,9 @@ statement…). A story seed only covers one cluster, and only its first 5 items.
 item becomes a citable source (the first 250 words of each), ordered by date so the writer sees the timeline. The
 post is news-reactive like a story seed (24 h freshness). There's no new table: the ids live in the idea's
 `seed_text`, so drafts rebuild the same context.
+
+## ADR-044 — Posts must explain and take a view, not list sourced lines (2026-12-06)
+Drafts read as one cited fact per line. Writer v3 asks for the core idea explained plainly, the dots connected, only
+3-5 facts that serve one point, and his own first-person take. The LinkedIn rubric swaps Restraint and some Rhythm,
+Specificity and Voice points for Clarity (2) and Point of view (2). Voice match stays weak until real posts of his are
+added as reference posts (there are none yet).
