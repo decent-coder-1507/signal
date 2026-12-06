@@ -114,7 +114,7 @@ async def _draft(db: DB, did: uuid.UUID) -> Draft:
 
 
 class AnglesIn(BaseModel):
-    seed_type: Literal["story", "item", "build_log", "gym", "moat", "raw", "free_text", "series"]
+    seed_type: Literal["story", "item", "items", "build_log", "gym", "moat", "raw", "free_text", "series"]
     seed_id: uuid.UUID | None = None
     seed_text: str = ""
 

@@ -96,6 +96,10 @@ class SeedContext:
 
 
 # ---------------- seeds & angles ----------------
+UUID_RE = re.compile(r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")
+MAX_SEED_ITEMS = 12
+
+
 async def seed_context(
     session: AsyncSession, seed_type: str, seed_id: uuid.UUID | None, seed_text: str = ""
 ) -> SeedContext:
@@ -162,6 +166,37 @@ async def seed_context(
             ).scalars()
         )
         return SeedContext("build_log", idea.id, idea.title, "\n".join(lg.text for lg in logs), [])
+    if seed_type == "items":
+        # Several related items merged into one seed: first line is the title, the item ids follow (ADR-043).
+        ids = [uuid.UUID(x) for x in dict.fromkeys(UUID_RE.findall(seed_text))][:MAX_SEED_ITEMS]
+        rows = (
+            await session.execute(
+                select(Item, Source)
+                .join(Source, Source.id == Item.source_id)
+                .where(Item.id.in_(ids))
+                .order_by(Item.published_at)
+            )
+        ).all()
+        if not rows:
+            raise LookupError("none of the seed items exist")
+        return SeedContext(
+            "items",
+            None,
+            seed_text.split("\n", 1)[0][:120],
+            "\n".join(
+                f"- {f'{i.published_at:%d %b}: ' if i.published_at else ''}{i.title} ({s.name})"
+                for i, s in rows
+            ),
+            [
+                {
+                    "id": str(i.id),
+                    "source": s.name,
+                    "title": i.title,
+                    "text": " ".join((i.text or i.title).split()[:250]),
+                }
+                for i, s in rows
+            ],
+        )
     return SeedContext(seed_type, seed_id, seed_text.split("\n", 1)[0][:120] or "Free text", seed_text, [])
 
 
@@ -262,7 +297,7 @@ async def start_drafts(
             status="drafting",
             pending_questions=[] if skip_questions else list(idea.needs_input or []),
         )
-        if idea.seed_type == "story":
+        if idea.seed_type in ("story", "items"):
             d.timeliness_deadline = datetime.now(UTC) + timedelta(hours=24)  # news-reactive (§7.9)
         session.add(d)
         drafts.append(d)

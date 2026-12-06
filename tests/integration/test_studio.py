@@ -282,7 +282,9 @@ async def test_his_projects_go_only_into_posts_about_him(seeded: AsyncSession) -
     rm = RawMaterial(kind="story", text=text, embedding=v)
     seeded.add(rm)
     ideas = {
-        t: ContentIdea(seed_type="free_text", seed_text="Nimbus-4 agents", angle_type=t, thesis="Nimbus-4 agents")
+        t: ContentIdea(
+            seed_type="free_text", seed_text="Nimbus-4 agents", angle_type=t, thesis="Nimbus-4 agents"
+        )
         for t in ("explainer", "personal_story")
     }
     seeded.add_all(ideas.values())
@@ -300,3 +302,20 @@ async def test_his_projects_go_only_into_posts_about_him(seeded: AsyncSession) -
     assert (await _context(seeded, drafts["explainer"]))[2] == []
     assert rm.id in {r.id for r in (await _context(seeded, drafts["personal_story"]))[2]}
     assert [r.id for r in (await _context(seeded, answered))[2]] == [rm.id]
+
+
+async def test_several_items_merge_into_one_seed(client: httpx.AsyncClient, seeded: AsyncSession) -> None:
+    """ADR-043: related items from different stories become one seed; every item is a citable source."""
+    from signal_core.db.models import Item
+
+    items = (await seeded.execute(select(Item).limit(3))).scalars().all()
+    seed = "Nimbus week in one post\n" + "\n".join(str(i.id) for i in items)
+    angles = (await client.post("/studio/angles", json={"seed_type": "items", "seed_text": seed})).json()
+    assert angles and all(a["seed_type"] == "items" for a in angles)
+    drafts = (
+        await client.post(
+            "/studio/drafts",
+            json={"content_idea_id": angles[0]["id"], "platforms": ["linkedin"], "skip_questions": True},
+        )
+    ).json()
+    assert drafts[0]["post_within_24h"] is True
