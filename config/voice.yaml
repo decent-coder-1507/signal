@@ -17,6 +17,12 @@ banned_patterns:
 banned_chars: ["—"]
 target_score: 8
 max_revise_loops: 2
+# ADR-042: your projects and experience are optional in posts. They're attached only for these angle types (or when
+# the post is seeded from your own material, or you answered its questions). The story arc above applies only there.
+personal_angles: [personal_story, build_in_public]
+# A saved entry reaches the angle generator only when this similar to the seed (bge-small: unrelated entries scored
+# 0.55-0.68 against post-quantum crypto ideas, so a low bar attached them to everything).
+raw_min_similarity: {fastembed: 0.75}
 platforms:
   linkedin: {words: [80, 200], short_version_words_max: 60, links: first_comment}
   x: {chars_max: 280, thread_posts: [4, 10]}

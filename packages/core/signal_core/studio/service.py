@@ -55,7 +55,11 @@ RUBRIC = {
     "linkedin": [
         {"name": "Hook", "points": 2, "full": "line 1 alone would stop a scroll and sounds like him"},
         {"name": "Rhythm", "points": 2, "full": "short lines, white space, reads aloud naturally"},
-        {"name": "Specificity", "points": 2, "full": "real names, numbers, places; nothing generic"},
+        {
+            "name": "Specificity",
+            "points": 2,
+            "full": "concrete names, numbers or examples (from the news or his own material); nothing generic",
+        },
         {"name": "Voice match", "points": 2, "full": "indistinguishable from reference posts; no AI tells"},
         {"name": "Ending", "points": 1, "full": "a real question or clear CTA"},
         {"name": "Restraint", "points": 1, "full": "right length, 1–3 emoji, 0–3 hashtags"},
@@ -171,9 +175,11 @@ async def raw_for(
     rows = list((await session.execute(q)).scalars())
     if not rows or not text:
         return []
-    [v] = await get_embedder().embed([text])
+    emb = get_embedder()
+    [v] = await emb.embed([text])
+    bar = get_config().voice.raw_min_similarity.get(emb.name, 0.15)
     scored = sorted(rows, key=lambda r: -cosine(v, list(r.embedding)) if r.embedding is not None else 0)
-    return [r for r in scored[:k] if r.embedding is not None and cosine(v, list(r.embedding)) > 0.15]
+    return [r for r in scored[:k] if r.embedding is not None and cosine(v, list(r.embedding)) > bar]
 
 
 async def recent_theses(session: AsyncSession, days: int = 60) -> list[ContentIdea]:
@@ -342,7 +348,10 @@ async def _context(session: AsyncSession, d: Draft) -> tuple[ContentIdea, SeedCo
         raise LookupError("draft has no content idea")
     ctx = await seed_context(session, idea.seed_type, idea.seed_id, idea.seed_text)
     answer_ids = [uuid.UUID(x) for x in (d.ready_override or {}).get("_answer_raw_ids", [])]
-    raw = await raw_for(session, ctx.title + " " + idea.thesis)
+    # ADR-042: his projects are optional. Only a post about him (or seeded from his own material) gets them; his
+    # answers for this draft always count.
+    personal = idea.angle_type in get_config().voice.personal_angles or idea.seed_type == "raw"
+    raw = await raw_for(session, ctx.title + " " + idea.thesis) if personal else []
     if answer_ids:
         raw = [*await raw_for(session, "", ids=answer_ids), *[r for r in raw if r.id not in answer_ids]]
     if idea.seed_type == "build_log":  # the build log is the only source of personal facts (§8.5)

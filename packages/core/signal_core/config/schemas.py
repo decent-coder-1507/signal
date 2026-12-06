@@ -300,6 +300,10 @@ class VoiceCfg(BaseModel):
     max_revise_loops: int = 2
     platforms: dict[str, dict[str, Any]]
     goals_per_week: dict[str, int] = {}
+    # ADR-042: his own projects/experience go into a draft only for angles about him, a seed from his own material,
+    # or answers he typed for that draft. Other entries reach the angle generator only above this similarity.
+    personal_angles: list[str] = ["personal_story", "build_in_public"]
+    raw_min_similarity: dict[str, float] = {}
 
 
 # ---------- platforms.yaml ----------
