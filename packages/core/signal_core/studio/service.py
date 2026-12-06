@@ -54,15 +54,33 @@ FORMAT_RULES = {
 RUBRIC = {
     "linkedin": [
         {"name": "Hook", "points": 2, "full": "line 1 alone would stop a scroll and sounds like him"},
-        {"name": "Rhythm", "points": 2, "full": "short lines, white space, reads aloud naturally"},
+        {
+            "name": "Clarity",
+            "points": 2,
+            "full": "a smart engineer new to the topic understands what happened and why it matters after one read; "
+            "the post explains and connects the dots instead of listing facts",
+        },
+        {
+            "name": "Point of view",
+            "points": 2,
+            "full": "a clear first-person take with his reasoning (what he makes of it, what he'd do); not a news summary",
+        },
         {
             "name": "Specificity",
-            "points": 2,
+            "points": 1,
             "full": "concrete names, numbers or examples (from the news or his own material); nothing generic",
         },
-        {"name": "Voice match", "points": 2, "full": "indistinguishable from reference posts; no AI tells"},
+        {
+            "name": "Rhythm",
+            "points": 1,
+            "full": "short lines, white space, reads aloud naturally, right length",
+        },
+        {
+            "name": "Voice match",
+            "points": 1,
+            "full": "sounds like a person, matches reference posts; no AI tells",
+        },
         {"name": "Ending", "points": 1, "full": "a real question or clear CTA"},
-        {"name": "Restraint", "points": 1, "full": "right length, 1–3 emoji, 0–3 hashtags"},
     ],
     "x": [
         {"name": "Hook", "points": 3, "full": "first line earns the read"},
