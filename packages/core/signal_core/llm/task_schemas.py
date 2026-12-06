@@ -169,7 +169,7 @@ class AnglesOut(Out):
 
 
 class Claim(Out):
-    sentence: str
+    sentence: str = Field(description="the sentence exactly as written in the post, word for word")
     source_ids: list[str] = Field(description="item ids or r:<raw material id>; empty only for opinion")
 
 

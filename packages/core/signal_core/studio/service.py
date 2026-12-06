@@ -622,9 +622,23 @@ def uncited_factual_sentences(text: str, claims: list[dict[str, Any]]) -> list[s
         if len(s.split()) < 4 or s.endswith("?") or not FACTUAL.search(s):
             continue
         ns = norm(s).lower().rstrip(".")
-        if not any(ns in c or c.rstrip(".") in ns for c in covered):
+        if not any(ns in c or c.rstrip(".") in ns or _paraphrase_of(ns, c) for c in covered):
             out.append(s)
     return out
+
+
+def _paraphrase_of(sentence: str, claim: str) -> bool:
+    """The writer sometimes words a claim slightly differently from the post ("accelerate" vs "speed up"). Count it
+    as covering the sentence when most content words match and every number in the sentence is in the claim, so a
+    changed figure is never waved through (ADR-043)."""
+    a, b = _content_words(sentence), _content_words(claim)
+    if not a or not set(re.findall(r"\d+", sentence)) <= set(re.findall(r"\d+", claim)):
+        return False
+    return len(a & b) / len(a) >= 0.7
+
+
+def _content_words(t: str) -> set[str]:
+    return {w for w in re.findall(r"[a-z0-9]+", t) if len(w) > 3 or w.isdigit()}
 
 
 async def originality(session: AsyncSession, text: str, sources: list[dict[str, Any]]) -> dict[str, Any]:
