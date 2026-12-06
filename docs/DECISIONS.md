@@ -287,3 +287,12 @@ build_in_public), when it is seeded from his own entry, or when he typed answers
 story arc only to personal stories; (4) angles v2 makes most angles stand on the seed itself, allows at most one about
 his work (only when an entry clearly fits), and asks questions only for personal angles; (5) the LinkedIn rubric's
 Specificity now credits concrete details from the news, not only his own numbers.
+
+## ADR-043 — Several related items can seed one post (2026-12-06)
+**Context:** a big development often lands as many separate stories over a week (the post-quantum week had a dozen:
+Anthropic's lattice results, Cloudflare's reply, the NSA guidance, Chrome's P-256 date, the OpenAI-Anthropic
+statement…). A story seed only covers one cluster, and only its first 5 items.
+**Decision:** seed type `items`. `seed_text` holds a title on the first line and the item ids after it (up to 12). Each
+item becomes a citable source (the first 250 words of each), ordered by date so the writer sees the timeline. The
+post is news-reactive like a story seed (24 h freshness). There's no new table: the ids live in the idea's
+`seed_text`, so drafts rebuild the same context.
