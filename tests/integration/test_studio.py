@@ -268,3 +268,35 @@ async def test_a_failed_draft_keeps_your_answers_and_says_so(
     assert r2.status_code == 200 and r2.json()["current"] is not None
     seeded.expire_all()
     assert [x.text for x in (await seeded.execute(q_rows)).scalars()] == [answer]  # not stored twice
+
+
+async def test_his_projects_go_only_into_posts_about_him(seeded: AsyncSession) -> None:
+    """ADR-042: an explainer about the news gets none of his saved material; a personal story does, and answers he
+    typed for a draft always count."""
+    from signal_core.db.models import ContentIdea, Draft
+    from signal_core.embeddings import get_embedder
+    from signal_core.studio.service import _context
+
+    text = "Built AgentGate, a gateway for Nimbus-4 agents"
+    [v] = await get_embedder().embed([text])
+    rm = RawMaterial(kind="story", text=text, embedding=v)
+    seeded.add(rm)
+    ideas = {
+        t: ContentIdea(seed_type="free_text", seed_text="Nimbus-4 agents", angle_type=t, thesis="Nimbus-4 agents")
+        for t in ("explainer", "personal_story")
+    }
+    seeded.add_all(ideas.values())
+    await seeded.flush()
+    drafts = {t: Draft(content_idea_id=i.id, platform="linkedin", format="post") for t, i in ideas.items()}
+    answered = Draft(
+        content_idea_id=ideas["explainer"].id,
+        platform="x",
+        format="post",
+        ready_override={"_answer_raw_ids": [str(rm.id)]},
+    )
+    seeded.add_all([*drafts.values(), answered])
+    await seeded.flush()
+
+    assert (await _context(seeded, drafts["explainer"]))[2] == []
+    assert rm.id in {r.id for r in (await _context(seeded, drafts["personal_story"]))[2]}
+    assert [r.id for r in (await _context(seeded, answered))[2]] == [rm.id]

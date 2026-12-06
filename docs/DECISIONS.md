@@ -274,3 +274,16 @@ nothing twice. Worst case for a draft step is now about 90 s + 90 s for a hung w
 limit. Also: the backend images were 8 days old with newer code copied on top, so a recreated container briefly
 started old code (it crashed on a config file the old image didn't know). The images are rebuilt from the current
 code.
+
+## ADR-042 — His projects are optional in posts; the shape follows the angle (2026-12-06)
+**Context:** every draft worked his resume in (AgentGate, the ECS platform…) whatever the topic. The cause was that
+`raw_for` attached the top 3 saved entries above cosine 0.15 to every angle and every draft (bge-small scores
+unrelated text at 0.55–0.68, so everything passed). The writer prompt also called them "personal facts you may use"
+and applied the founder story arc (moment, flashback, turn, lesson) to every post.
+**Decision:** (1) a draft gets his saved material only when its angle is in `voice.personal_angles` (personal_story,
+build_in_public), when it is seeded from his own entry, or when he typed answers for that draft (those always count);
+(2) the angle generator sees an entry only above `voice.raw_min_similarity` (fastembed 0.75; mock keeps 0.15);
+(3) writer v2 says his material is optional and never forced, lets the angle decide the post's shape, and applies the
+story arc only to personal stories; (4) angles v2 makes most angles stand on the seed itself, allows at most one about
+his work (only when an entry clearly fits), and asks questions only for personal angles; (5) the LinkedIn rubric's
+Specificity now credits concrete details from the news, not only his own numbers.
