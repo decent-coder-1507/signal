@@ -106,9 +106,10 @@ export function ActionsBar() {
       </Button>
       <span className="text-sm text-muted">{step}</span>
       {watcherOff && (
-        <span className="w-full text-xs text-warn" title="Run once: python scripts/social_collect.py --install-watcher">
-          X watcher isn&apos;t running on this laptop, so Refresh skips X. It starts at login; to start it now, run
-          scripts/social_collect.py --install-watcher.
+        <span className="w-full text-xs text-warn" title="python scripts/social_collect.py --start-watcher">
+          X watcher isn&apos;t running, so Refresh skips your X timeline and bookmarks (every other source still
+          refreshes). It runs only while you&apos;ve started the app: ask Claude to &quot;start the app&quot;, or run
+          scripts/social_collect.py --start-watcher.
         </span>
       )}
     </Card>
