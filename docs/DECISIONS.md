@@ -302,3 +302,11 @@ Drafts read as one cited fact per line. Writer v3 asks for the core idea explain
 3-5 facts that serve one point, and his own first-person take. The LinkedIn rubric swaps Restraint and some Rhythm,
 Specificity and Voice points for Clarity (2) and Point of view (2). Voice match stays weak until real posts of his are
 added as reference posts (there are none yet).
+
+## ADR-045 — Pre-AI posts by another creator stand in as structure examples (2026-12-08)
+SIGNAL had no reference posts, so "voice match" had nothing to match. The style playbook the voice rules came from
+analyses Vaibhav Sisinty's pre-ChatGPT posts. Its 7 text posts (2019-2022) are stored as reference posts with
+`is_own=false`, author and URL in `metrics`. `_references` puts his own posts first, then fills the remaining slots
+with these, each prefixed with a label: match the rhythm, plainness and warmth, but never reuse the stories, names,
+numbers or phrases. Once he adds 3 or more of his own posts, they fill every slot. Originality checks still compare
+only against his own posts.
