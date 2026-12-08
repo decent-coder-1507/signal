@@ -384,15 +384,23 @@ def _platform_spec(platform: str) -> dict[str, Any]:
     return dict(vp.get("x" if platform == "x_thread" else platform, {}))
 
 
+OTHER_CREATOR = (
+    "(Structure example by another creator, written before ChatGPT. Match its rhythm, plainness and warmth; never "
+    "reuse its stories, names, numbers or phrases.)\n"
+)
+
+
 async def _references(session: AsyncSession, text: str, k: int = 3) -> list[str]:
-    rows = list(
-        (await session.execute(select(ReferencePost).where(ReferencePost.is_own.is_(True)))).scalars()
-    )
+    """His own posts first; other creators' pre-AI posts (is_own=False) fill the gaps as labelled structure
+    examples, so drafts have a real voice to match before he has added his own (ADR-045)."""
+    rows = list((await session.execute(select(ReferencePost))).scalars())
     if not rows:
         return []
     [v] = await get_embedder().embed([text])
     rows.sort(key=lambda r: -cosine(v, list(r.embedding)) if r.embedding is not None else 0)
-    return [r.text for r in rows[:k]]
+    own = [r.text for r in rows if r.is_own]
+    others = [OTHER_CREATOR + r.text for r in rows if not r.is_own]
+    return (own + others)[:k]
 
 
 async def _context(session: AsyncSession, d: Draft) -> tuple[ContentIdea, SeedContext, list[RawMaterial]]:
