@@ -1,7 +1,7 @@
 # LLM budget & routing (§15.2–15.3). Models are Claude Code CLI aliases (ADR-001/006), verified 2026-11-06.
 # Prices: https://platform.claude.com/docs/en/about-claude/pricing (fetched 2026-11-06). USD per MTok.
 # Used only to compute notional "API-equivalent" cost for the budget guard; the Runner bills against the subscription.
-monthly_usd: 30
+monthly_usd: 60
 soft_limit_pct: 80
 provider: claude_runner        # claude_runner | mock (forced to mock when SIGNAL_MODE=mock)
 models: {fast: haiku, balanced: sonnet, deep: opus}
