@@ -22,6 +22,16 @@ type ActionState = {
   running_since: string | null;
   joined?: string | null;
   last: LastRun | null;
+  step?: string | null;
+  claude_login_ok?: boolean;
+  ai_failed?: number;
+};
+const STEP_LABEL: Record<string, string> = {
+  ingest_group: "Step 1/5: fetching X, feeds and newsletters…",
+  score: "Step 2/5: ranking stories with AI…",
+  insights: "Step 3/5: writing summaries with AI…",
+  assemble_brief: "Step 4/5: building your brief…",
+  brief_cards: "Step 5/5: making cards…",
 };
 type SocialStatus = {
   last: { at: string } | null;
@@ -96,7 +106,7 @@ export function ActionsBar() {
       ? `Reading X… ${p.done}/${p.of}`
       : all?.joined
         ? "Your scheduled brief is being built right now; Refresh waits for it instead of running twice."
-        : "Fetching feeds and newsletters, building your brief… (safe to reload or close)";
+        : `${STEP_LABEL[all?.step ?? ""] ?? "Starting…"} (safe to reload or close)`;
   const watcherOff = social.data?.watcher_alive === false;
   return (
     <Card className="mb-3.5 flex flex-wrap items-center gap-3">
@@ -105,11 +115,22 @@ export function ActionsBar() {
         {running ? "Refreshing…" : "Refresh"}
       </Button>
       <span className="text-sm text-muted">{step}</span>
+      {all?.claude_login_ok === false && (
+        <span className="w-full text-xs text-bad" title="wsl -d Alpine -u root -- sh -c &quot;cd '/mnt/d/Development/my software tools/signal' &amp;&amp; docker compose exec worker claude&quot;">
+          Claude is logged out, so AI ranking and summaries are skipped. Fix: run the command in this line&apos;s tooltip
+          in PowerShell, then type /login.
+        </span>
+      )}
+      {!running && (all?.ai_failed ?? 0) > 0 && (
+        <span className="w-full text-xs text-bad">
+          Last Refresh: {all?.ai_failed} AI steps failed, so some stories have no AI ranking or summary. Press Refresh
+          again to fill them in.
+        </span>
+      )}
       {watcherOff && (
         <span className="w-full text-xs text-warn" title="python scripts/social_collect.py --start-watcher">
           X watcher isn&apos;t running, so Refresh skips your X timeline and bookmarks (every other source still
-          refreshes). It runs only while you&apos;ve started the app: ask Claude to &quot;start the app&quot;, or run
-          scripts/social_collect.py --start-watcher.
+          refreshes). Fix: double-click &quot;Start SIGNAL&quot; on your desktop.
         </span>
       )}
     </Card>

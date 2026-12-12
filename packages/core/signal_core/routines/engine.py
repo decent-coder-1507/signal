@@ -106,6 +106,7 @@ async def execute(
         if fn is None:
             ctx.log(f"step {name}: not implemented yet, skipped")
             continue
+        await set_running(str(routine.id), True, step=name)
         try:
             async with session.begin_nested():
                 out = await fn(ctx)
@@ -152,15 +153,19 @@ RUNNING_KEY = (
 RUNNING_STALE = timedelta(hours=1)
 
 
-async def set_running(routine_id: str, on: bool) -> None:
+async def set_running(routine_id: str, on: bool, step: str | None = None) -> None:
     """Record, in its own committed transaction, that a routine is queued/running, so every page (and a reload) can
     show it while it works. Cleared when the job ends, even on failure."""
-    from signal_core.services.settings_store import set_setting
+    from signal_core.services.settings_store import get_setting, set_setting
 
     async with session_scope() as s:
-        await set_setting(
-            s, RUNNING_KEY.format(routine_id), {"since": datetime.now(UTC).isoformat()} if on else None
+        since = (
+            ((await get_setting(s, RUNNING_KEY.format(routine_id), None)) or {}).get("since")
+            if step
+            else None
         )
+        v = {"since": since or datetime.now(UTC).isoformat(), "step": step} if on else None
+        await set_setting(s, RUNNING_KEY.format(routine_id), v)
 
 
 async def running_since(session: AsyncSession, routine_id: str, now: datetime) -> datetime | None:

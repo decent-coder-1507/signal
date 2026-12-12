@@ -87,4 +87,4 @@ def decide_tier(requested: Tier, st: BudgetStatus, cfg: BudgetCfg, user_initiate
         return "balanced" if requested == "deep" else requested
     if requested == "fast":
         return "fast"
-    raise BudgetExceeded(f"monthly budget exhausted (${st.spent_usd:.2f} / ${st.limit_usd:.2f})")
+    return requested  # the subscription is the real limit: the budget is tracked, never blocks

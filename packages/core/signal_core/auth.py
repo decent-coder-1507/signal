@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from signal_core.db.models import User
 
 _ph = PasswordHasher()
-SESSION_MAX_AGE = 60 * 60 * 24 * 30
+SESSION_MAX_AGE = 60 * 60 * 24 * 365
 MAX_FAILED = 5
 LOCK_MINUTES = 15
 

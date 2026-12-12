@@ -62,6 +62,39 @@ def _running(run: Run | None, now: datetime) -> bool:
     return bool(run and run.status == "running" and now - run.started_at < STALE_RUN)
 
 
+async def _health(db: DB, run: Run | None, rid: str) -> dict[str, Any]:
+    """Current Refresh step, whether Claude is logged in, and AI calls that failed in the last Refresh."""
+    from sqlalchemy import func
+
+    from signal_core.db.models import LLMCall
+    from signal_core.routines.engine import RUNNING_KEY
+    from signal_core.services.settings_store import get_setting
+
+    marker = await get_setting(db, RUNNING_KEY.format(rid), None) or {}
+    last = (
+        await db.execute(
+            select(LLMCall.error)
+            .where(LLMCall.status.in_(["ok", "error"]))
+            .order_by(desc(LLMCall.created_at))
+            .limit(1)
+        )
+    ).scalar_one_or_none()
+    failed = 0
+    if run is not None:
+        failed = (
+            await db.execute(
+                select(func.count()).where(
+                    LLMCall.run_id == run.id, LLMCall.status.in_(["error", "budget_blocked"])
+                )
+            )
+        ).scalar_one()
+    return {
+        "step": marker.get("step"),
+        "claude_login_ok": "not authenticated" not in (last or ""),
+        "ai_failed": failed,
+    }
+
+
 @router.get("/actions")
 async def list_actions(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
     now = datetime.now(UTC)
@@ -76,8 +109,12 @@ async def list_actions(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
         joined = None
         if since is None and action == "all" and busy and busy[0].name != "action_all":
             joined, since = busy[0].name, busy[1]
+        extra: dict[str, Any] = {}
+        if action == "all":
+            extra = await _health(db, run, str(r.id) if r else "")
         out.append(
             {
+                **extra,
                 "action": action,
                 "label": label,
                 "running": since is not None or _running(run, now),
