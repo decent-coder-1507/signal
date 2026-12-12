@@ -319,3 +319,26 @@ async def test_several_items_merge_into_one_seed(client: httpx.AsyncClient, seed
         )
     ).json()
     assert drafts[0]["post_within_24h"] is True
+
+
+async def test_delete_items_and_empty_the_studio(client: httpx.AsyncClient, seeded: AsyncSession) -> None:
+    story = await nimbus_story(seeded)
+    angles = (
+        await client.post("/studio/angles", json={"seed_type": "story", "seed_id": str(story.id)})
+    ).json()
+    idea = next(a for a in angles if not a["needs_input"])
+    drafts = (
+        await client.post(
+            "/studio/drafts", json={"content_idea_id": idea["id"], "platforms": ["linkedin", "x"]}
+        )
+    ).json()
+    assert (await client.delete(f"/studio/drafts/{drafts[0]['id']}")).status_code == 200
+    assert (await client.get(f"/studio/drafts/{drafts[0]['id']}")).status_code == 404
+    other = next(a for a in angles if a["id"] != idea["id"])
+    assert (await client.delete(f"/studio/ideas/{other['id']}")).status_code == 200
+    assert (await client.delete(f"/studio/ideas/{other['id']}")).status_code == 404
+
+    r = (await client.delete("/studio/board")).json()
+    assert r["drafts"] == 1 and r["ideas"] >= 1
+    board = (await client.get("/studio/board")).json()
+    assert all(not cards for cards in board.values())

@@ -295,6 +295,55 @@ async def published(did: uuid.UUID, body: PublishedIn, _: CurrentUser, db: DB) -
     return {"publication_id": str(pub.id), "draft": await draft_out(db, d)}
 
 
+async def _delete_drafts(db: Any, drafts: list[Draft]) -> None:
+    """Delete drafts with their versions and rendered files (versions/assets cascade; files are removed here)."""
+    from pathlib import Path
+
+    from signal_core.db.models import Asset
+    from signal_core.settings import get_settings
+
+    if not drafts:
+        return
+    root = (get_settings().data_dir / "assets").resolve()
+    ids = [d.id for d in drafts]
+    for a in (await db.execute(select(Asset).where(Asset.draft_id.in_(ids)))).scalars():
+        p = Path(a.path).resolve()
+        if p.is_relative_to(root):  # never touch anything outside SIGNAL's asset folder
+            p.unlink(missing_ok=True)
+    for d in drafts:
+        await db.delete(d)
+
+
+@router.delete("/studio/ideas/{iid}")
+async def del_idea(iid: uuid.UUID, _: CurrentUser, db: DB) -> dict[str, bool]:
+    c = await db.get(ContentIdea, iid)
+    if c is None:
+        raise HTTPException(404, "idea not found")
+    await db.delete(c)  # drafts made from it keep living (content_idea_id → NULL)
+    return {"deleted": True}
+
+
+@router.delete("/studio/drafts/{did}")
+async def del_draft(did: uuid.UUID, _: CurrentUser, db: DB) -> dict[str, bool]:
+    d = await db.get(Draft, did)
+    if d is None:
+        raise HTTPException(404, "draft not found")
+    await _delete_drafts(db, [d])
+    return {"deleted": True}
+
+
+@router.delete("/studio/board")
+async def empty_board(_: CurrentUser, db: DB) -> dict[str, int]:
+    """Empty the Studio pipeline: every idea and draft (any status). The raw-material bank, voice examples and
+    series are kept."""
+    drafts = list((await db.execute(select(Draft))).scalars())
+    ideas = list((await db.execute(select(ContentIdea))).scalars())
+    await _delete_drafts(db, drafts)
+    for c in ideas:
+        await db.delete(c)
+    return {"drafts": len(drafts), "ideas": len(ideas)}
+
+
 @router.get("/studio/proposals")
 async def list_proposals(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
     """Posts SIGNAL prepared for you (GOALS step 3) that aren't published yet."""
