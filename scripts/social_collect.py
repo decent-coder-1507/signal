@@ -235,6 +235,14 @@ def watch() -> None:
     """Idle loop started together with SIGNAL: when SIGNAL's server asks for an X read (request.json, in the shared data folder),
     run one pass. No browser link, no prompt, nothing scheduled: X is read only when you press Refresh."""
     log("watcher started")
+    try:
+        _watch_loop()
+    except BaseException as e:  # never die silently: say why in collector.log
+        log(f"watcher stopped: {e.__class__.__name__}: {e}")
+        raise
+
+
+def _watch_loop() -> None:
     beat = 0.0
     while True:
         now = time.time()
@@ -280,15 +288,17 @@ def start_watcher() -> None:
         0x08000000 | 0x00000008 | 0x00000200
     )  # CREATE_NO_WINDOW | DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
     exe = Path(sys.executable).with_name("python.exe")
-    subprocess.Popen(
-        [str(exe), str(Path(__file__).resolve()), "--watch"],
-        cwd=str(ROOT),
-        creationflags=flags,
-        stdin=subprocess.DEVNULL,
-        stdout=subprocess.DEVNULL,
-        stderr=subprocess.DEVNULL,
-        close_fds=True,
+    errlog = (HEARTBEAT.parent / "watcher-stderr.log").open("a", encoding="utf-8")
+    args = [str(exe), str(Path(__file__).resolve()), "--watch"]
+    kw: dict[str, Any] = dict(
+        cwd=str(ROOT), stdin=subprocess.DEVNULL, stdout=errlog, stderr=errlog, close_fds=True
     )
+    try:
+        # CREATE_BREAKAWAY_FROM_JOB: the shell that starts it (e.g. a Claude session) may sit in a Windows job that
+        # kills its children when it's cleaned up; the watcher died silently minutes after start that way.
+        subprocess.Popen(args, creationflags=flags | 0x01000000, **kw)
+    except OSError:  # the job doesn't allow breakaway: start it normally
+        subprocess.Popen(args, creationflags=flags, **kw)
     for _ in range(20):
         time.sleep(0.5)
         if pid := watcher_pid():
