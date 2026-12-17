@@ -121,7 +121,7 @@ export function ActionsBar() {
           in PowerShell, then type /login.
         </span>
       )}
-      {!running && (all?.ai_failed ?? 0) > 0 && (
+      {!running && (all?.ai_failed ?? 0) >= 5 && (
         <span className="w-full text-xs text-bad">
           Last Refresh: {all?.ai_failed} AI steps failed, so some stories have no AI ranking or summary. Press Refresh
           again to fill them in.
