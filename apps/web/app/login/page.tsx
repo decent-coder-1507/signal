@@ -2,8 +2,8 @@
 
 import { Logo } from "@/components/logo";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { ApiError, post } from "@/lib/api";
+import { useEffect, useState } from "react";
+import { ApiError, get, post } from "@/lib/api";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -12,6 +12,10 @@ export default function LoginPage() {
   const [totp, setTotp] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    get<{ onboarded: boolean }>("/me").then((me) => router.replace(me.onboarded ? "/" : "/onboarding"), () => {});
+  }, [router]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
