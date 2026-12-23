@@ -173,6 +173,10 @@ def collect(force: bool = False) -> int:
     ) -> None:  # the server waits on this while a pass runs (reload-safe Refresh)
         doc = {"started": now.isoformat(), "done": len(results), "of": len(jobs), "finished": finished}
         (INBOX / "progress.json").write_text(json.dumps(doc), encoding="utf-8")
+        if "--watch" in sys.argv:  # a read outlasts the 90 s heartbeat window
+            HEARTBEAT.write_text(
+                json.dumps({"beat": datetime.now(UTC).isoformat(), "pid": os.getpid()}), "utf-8"
+            )
 
     progress()
     for i, job in enumerate(cfg.get("jobs", [])):
