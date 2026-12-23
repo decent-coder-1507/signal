@@ -168,7 +168,7 @@ async def call(
             res = await provider.complete(
                 system=system,
                 messages=convo,
-                model=alias,
+                model=model_id,
                 max_tokens=max_tokens,
                 temperature=tpl.temperature,
                 json_schema=json_schema,
