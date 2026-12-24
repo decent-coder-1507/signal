@@ -6,6 +6,29 @@ export const IDEA_TYPES = ["practical", "experiment", "poc", "weekend_build", "p
 
 export const SCORE_KEYS = ["impact", "confidence", "ease", "personal_fit", "learning_value", "content_value", "novelty"] as const;
 
+export type Finding = { claim: string; url: string; kind: string; cuts: "for" | "against" };
+
+// Only ideas from a deep brainstorm have this; empty for the rest.
+export type Deep = {
+  insight: string;
+  obvious_version: string;
+  horizon: string;
+  second_order: string;
+  business: string;
+  distribution: string;
+  path: string[];
+  assumptions: { text: string; basis: "evidence" | "guess"; test: string }[];
+  kill_criteria: string[];
+  objection: string;
+  answer: string;
+  first_step: string;
+  worth_it_reason: string;
+  gap: string;
+  verdict: "build" | "test";
+  findings: Finding[];
+  not_found: string[];
+};
+
 export type Idea = {
   id: string;
   type: string;
@@ -31,6 +54,7 @@ export type Idea = {
   status: IdeaStatus | string;
   kill_reason: string | null;
   origin: string;
+  deep: Partial<Deep>;
   created_at: string;
   updated_at: string;
 };

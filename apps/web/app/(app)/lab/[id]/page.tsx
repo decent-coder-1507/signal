@@ -6,6 +6,7 @@ import { ArrowLeft, FileDown, FileText, PenLine, Skull } from "lucide-react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useState, type ReactNode } from "react";
+import { Findings } from "@/components/brainstorm";
 import { RadarChart } from "@/components/radar-chart";
 import { useStartPost } from "@/components/studio/angles-dialog";
 import { ReportInaccuracy } from "@/components/report-inaccuracy";
@@ -17,7 +18,7 @@ import { Field, inputClass } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
 import { ApiError, get, post } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
-import { IDEA_STATUSES, SCORE_KEYS, type IdeaDetail } from "@/lib/lab-types";
+import { IDEA_STATUSES, SCORE_KEYS, type Deep, type IdeaDetail } from "@/lib/lab-types";
 import { fmtDateTime, humanize } from "@/lib/labels";
 import { Markdown } from "@/lib/markdown";
 import { safeUrl } from "@/lib/safe-url";
@@ -103,6 +104,7 @@ function IdeaView({ idea: i }: { idea: IdeaDetail }) {
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
         <div className="min-w-0 space-y-4">
+          {i.deep?.insight && <DeepView d={i.deep as Deep} />}
           <Card className="space-y-4">
             <Section title="Problem">{i.problem || "—"}</Section>
             <Section title="Persona">{i.persona || "—"}</Section>
@@ -234,6 +236,55 @@ function IdeaView({ idea: i }: { idea: IdeaDetail }) {
         </form>
       </Dialog>
     </article>
+  );
+}
+
+function DeepView({ d }: { d: Deep }) {
+  return (
+    <Card className="space-y-4" data-testid="deep-idea">
+      <p className="text-sm">
+        <Badge tone={d.verdict === "build" ? "good" : "warn"}>{d.verdict === "build" ? "Build" : "Test first"}</Badge>{" "}
+        {d.verdict === "build" ? "The research found real demand." : "The problem and the gap are real, but nobody has proven yet that people want this. Run the test before building."}
+      </p>
+      <Section title="The insight">{d.insight}</Section>
+      <Section title="Do this first">{d.first_step}</Section>
+      <Section title="Why it is worth building">{d.worth_it_reason}</Section>
+      <Section title="The idea everyone else will have">{d.obvious_version}</Section>
+      <Section title="Where this goes in 2–3 years">{d.second_order}</Section>
+      <Section title="The path">
+        <ol className="list-decimal space-y-1 pl-5">
+          {d.path.map((p, n) => (
+            <li key={n}>{p}</li>
+          ))}
+        </ol>
+      </Section>
+      <Section title="Who pays, and how much">{d.business}</Section>
+      <Section title="The first 10 users">{d.distribution}</Section>
+      <Section title="What others leave undone">{d.gap}</Section>
+      <Section title="What must be true (riskiest first)">
+        <ul className="space-y-2">
+          {d.assumptions.map((a, n) => (
+            <li key={n}>
+              <Badge tone={a.basis === "evidence" ? "good" : "warn"}>{a.basis}</Badge> {a.text}
+              <p className="text-xs text-muted">Test: {a.test}</p>
+            </li>
+          ))}
+        </ul>
+      </Section>
+      <Section title="The strongest argument against it">
+        {d.objection}
+        <p className="mt-1 text-muted">Reply: {d.answer}</p>
+      </Section>
+      <Section title="Stop if">
+        <List items={d.kill_criteria} />
+      </Section>
+      <Section title="What the web research found">
+        <Findings items={d.findings} />
+      </Section>
+      <Section title="Looked for and not found">
+        <List items={d.not_found} />
+      </Section>
+    </Card>
   );
 }
 

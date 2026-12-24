@@ -10,8 +10,10 @@ test.describe.serial("M6–M8 Lab, Gym, Moat, Reviews", () => {
   test("Lab: detect sparks → idea → build brief → zip download", async ({ page }) => {
     test.setTimeout(180_000);
     await page.goto("/lab");
-    await page.getByRole("button", { name: "Detect sparks now" }).click();
-    await expect(page.getByTestId("toast").first()).toBeVisible({ timeout: 90_000 });
+    await expect(page.getByRole("button", { name: "Brainstorm" })).toBeVisible();
+    const csrf = (await page.context().cookies()).find((c) => c.name === "signal_csrf")?.value ?? "";
+    expect((await page.request.post("/api/lab/sparks/detect", { headers: { "x-csrf-token": csrf }, timeout: 90_000 })).ok()).toBe(true);
+    await page.reload();
     const card = page.getByTestId("idea-card").first();
     await expect(card).toBeVisible();
     await card.click();

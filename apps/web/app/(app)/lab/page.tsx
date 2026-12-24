@@ -1,9 +1,10 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Plus, Sparkles } from "lucide-react";
+import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
+import { Brainstorm } from "@/components/brainstorm";
 import { PageTitle } from "@/components/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -16,18 +17,8 @@ import { humanize } from "@/lib/labels";
 import { IDEA_STATUSES, IDEA_TYPES, type Idea } from "@/lib/lab-types";
 
 export default function LabPage() {
-  const qc = useQueryClient();
-  const toast = useToast();
   const q = useQuery({ queryKey: ["lab", "ideas"], queryFn: () => get<Idea[]>("/ideas") });
   const [adding, setAdding] = useState(false);
-  const detect = useMutation({
-    mutationFn: () => post<Idea[]>("/lab/sparks/detect"),
-    onSuccess: (r) => {
-      qc.invalidateQueries({ queryKey: ["lab"] });
-      toast(r.length ? `${r.length} new spark${r.length > 1 ? "s" : ""}` : "No new sparks above the threshold", "good");
-    },
-    onError: (e) => toast(errMsg(e), "bad"),
-  });
   const ideas = q.data ?? [];
   return (
     <div className="mx-auto max-w-[96rem]">
@@ -37,11 +28,9 @@ export default function LabPage() {
           <Button onClick={() => setAdding(true)}>
             <Plus size={14} aria-hidden /> New idea
           </Button>
-          <Button variant="primary" disabled={detect.isPending} onClick={() => detect.mutate()}>
-            <Sparkles size={14} aria-hidden /> {detect.isPending ? "Detecting…" : "Detect sparks now"}
-          </Button>
         </div>
       </div>
+      <Brainstorm />
       {q.isLoading ? (
         <p className="text-sm text-muted">Loading…</p>
       ) : (
