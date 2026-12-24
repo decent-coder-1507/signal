@@ -10,7 +10,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 
 from signal_api.deps import DB, CurrentUser
@@ -27,6 +27,7 @@ ACTIONS = {
     "brief": "Build brief now",
     "all": "Refresh everything + brief",
     "post": "Draft a post for me",
+    "brainstorm": "Brainstorm product ideas",
 }
 STALE_RUN = timedelta(hours=1)  # a "running" run older than this died with its worker; don't let it block
 
@@ -110,7 +111,7 @@ async def list_actions(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
         if since is None and action == "all" and busy and busy[0].name != "action_all":
             joined, since = busy[0].name, busy[1]
         extra: dict[str, Any] = {}
-        if action == "all":
+        if action in ("all", "brainstorm"):
             extra = await _health(db, run, str(r.id) if r else "")
         out.append(
             {
@@ -128,6 +129,7 @@ async def list_actions(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
 
 class ActionIn(BaseModel):
     wait_for_x: bool = False  # legacy (older pages): the server now decides about X itself
+    topic: str | None = Field(None, max_length=1000)  # brainstorm: think about this instead of everything
 
 
 @router.post("/actions/{action}", status_code=202)
@@ -156,6 +158,8 @@ async def start_action(action: str, _: CurrentUser, db: DB, body: ActionIn | Non
 
     x = action in ("all", "x") and request_x(now)
     params = {"wait_for_x": True, "queued_at": now.isoformat()} if x else None
+    if action == "brainstorm" and body and body.topic and body.topic.strip():
+        params = {"topic": body.topic.strip()}
     await enqueue(
         "run_routine",
         key=f"{r.id}:{now.strftime('%Y%m%d%H%M%S')}",

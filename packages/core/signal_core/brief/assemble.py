@@ -596,8 +596,13 @@ async def _build_spark(session: AsyncSession, since: datetime) -> dict[str, Any]
         (
             await session.execute(
                 select(Idea)
-                .where(Idea.status == "spark", Idea.lab_score >= thr, Idea.created_at >= since)
-                .order_by(desc(Idea.lab_score))
+                # Brainstorm ideas passed a critic and web research; their sceptic's scores are lower by design.
+                .where(
+                    Idea.status == "spark",
+                    (Idea.lab_score >= thr) | (Idea.origin == "brainstorm"),
+                    Idea.created_at >= since,
+                )
+                .order_by(desc(Idea.origin == "brainstorm"), desc(Idea.lab_score))
                 .limit(1)
             )
         )

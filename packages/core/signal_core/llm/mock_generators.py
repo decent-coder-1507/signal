@@ -724,6 +724,58 @@ def article_writer(inputs: dict[str, Any]) -> dict[str, Any]:
 
 
 # ---------------- LAB ----------------
+# Deep brainstorm: one candidate goes to research, one is cut, and mock mode stops before inventing research.
+@mock_generator("brainstorm_shifts")
+def brainstorm_shifts(inputs: dict[str, Any]) -> dict[str, Any]:
+    refs = [s["id"] for s in inputs.get("stories", [])][:3]
+    title = inputs["stories"][0]["title"]
+    text = f"This suggests more changes like: {title}"
+    keys = ("what_is_changing", "second_order", "who_feels_it", "unmet_need", "counter_view")
+    return {"shifts": [{"name": f"Shift behind {title[:50]}", "evidence": refs} | dict.fromkeys(keys, text)]}
+
+
+@mock_generator("brainstorm_problems")
+def brainstorm_problems(inputs: dict[str, Any]) -> dict[str, Any]:
+    return {"problems": []}  # mock mode never goes on the web
+
+
+@mock_generator("brainstorm_diverge")
+def brainstorm_diverge(inputs: dict[str, Any]) -> dict[str, Any]:
+    sh = inputs["shifts"][0]
+    keys = ("for_whom", "today", "obvious_version", "insight", "idea", "path")
+    base = {"horizon": "now", "shifts": [sh["name"]], "evidence": sh["evidence"]}
+    base |= dict.fromkeys(keys, sh["unmet_need"])
+    return {"candidates": [{**base, "title": f"Product {n} from {sh['name'][:60]}"} for n in ("A", "B")]}
+
+
+@mock_generator("brainstorm_cull")
+def brainstorm_cull(inputs: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "entries": [
+            {
+                "n": c["n"],
+                "verdict": "pass" if c["n"] > 1 else "research",
+                "reason": "Mock critic.",
+                "rank": 1,
+            }
+            for c in inputs["candidates"]
+        ]
+    }
+
+
+@mock_generator("brainstorm_research")
+def brainstorm_research(inputs: dict[str, Any]) -> dict[str, Any]:
+    scores = ("impact", "confidence", "ease", "personal_fit", "learning_value", "content_value", "novelty")
+    return {
+        "findings": [],  # mock mode never goes on the web, so nothing can be cited and the idea is not kept
+        "not_found": ["Mock mode does no web research."],
+        "gap": "Unknown in mock mode.",
+        "verdict": "park",
+        "reason": "Mock mode does no web research.",
+        "scores": dict.fromkeys(scores, 5.0),
+    }
+
+
 @mock_generator("spark_detect")
 def spark_detect(inputs: dict[str, Any]) -> dict[str, Any]:
     stories = inputs.get("stories", [])

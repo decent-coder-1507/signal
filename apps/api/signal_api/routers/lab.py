@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
 
 from signal_api.deps import DB, CurrentUser
-from signal_core.db.models import BuildBrief, BuildLog, Idea, Story
+from signal_core.db.models import BuildBrief, BuildLog, Idea, Run, Story
 from signal_core.lab import service as lab
 
 router = APIRouter(tags=["lab"])
@@ -46,6 +46,7 @@ def idea_out(i: Idea) -> dict[str, Any]:
             "status",
             "kill_reason",
             "origin",
+            "deep",
         )
     } | {"created_at": i.created_at.isoformat(), "updated_at": i.updated_at.isoformat()}
 
@@ -59,7 +60,11 @@ async def _idea(db: DB, iid: uuid.UUID) -> Idea:
 
 @router.get("/ideas")
 async def list_ideas(_: CurrentUser, db: DB, status: str | None = None) -> list[dict[str, Any]]:
-    q = select(Idea).order_by(desc(Idea.lab_score), desc(Idea.created_at)).limit(300)
+    q = (
+        select(Idea)
+        .order_by(desc(Idea.origin == "brainstorm"), desc(Idea.lab_score), desc(Idea.created_at))
+        .limit(300)
+    )
     if status:
         q = q.where(Idea.status == status)
     return [idea_out(i) for i in (await db.execute(q)).scalars()]
@@ -94,6 +99,16 @@ async def get_idea(iid: uuid.UUID, _: CurrentUser, db: DB) -> dict[str, Any]:
         ],
         "brief": {"version": briefs[0].version, "files": briefs[0].files} if briefs else None,
     }
+
+
+@router.get("/lab/brainstorms")
+async def list_brainstorms(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
+    q = select(Run).where(Run.name == "action_brainstorm").order_by(desc(Run.started_at)).limit(20)
+    return [
+        {"started_at": r.started_at.isoformat(), **r.outputs["lab_brainstorm"]}
+        for r in (await db.execute(q)).scalars()
+        if (r.outputs or {}).get("lab_brainstorm")
+    ]
 
 
 class IdeaIn(BaseModel):

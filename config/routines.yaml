@@ -1,10 +1,12 @@
 routines:
   # Fetching is on demand (the action buttons on Today): no 30-minute polling. Re-enable here or in Settings.
   - {name: continuous_ingest, cron: "*/30 * * * *", steps: [ingest_due_sources], channels: [], enabled: false}
-  - {name: daily_brief, cron: "30 7 * * 1-5", params: {group: all}, steps: [ingest_group, score, insights, lab_spark, gym_item, assemble_brief, brief_cards], channels: [app]}
+  - {name: daily_brief, cron: "30 7 * * 1-5", params: {group: all}, steps: [ingest_group, score, insights, gym_item, assemble_brief, brief_cards], channels: [app]}
   - {name: weekend_brief, cron: "0 9 * * 6,0", params: {max_stories: 5, group: all}, steps: [ingest_group, score, insights, assemble_brief, brief_cards], channels: [app]}
   # Publishing pipeline (GOALS step 3): a ready-to-review LinkedIn post on Tuesday and Friday mornings. Never posts.
   - {name: post_proposals, cron: "0 8 * * 2,5", steps: [propose_post], channels: []}
+  # Deep idea brainstorm (LAB): Monday and Thursday mornings, plus the Brainstorm button. About 10 Opus calls a run.
+  - {name: action_brainstorm, cron: "0 9 * * 1,4", steps: [lab_brainstorm], channels: []}
   - {name: cards_nudge, cron: "0 13 * * *", steps: [cards_due_check], channels: [app]}
   - {name: weekly_review, cron: "0 10 * * 0", steps: [weekly_recap, content_plan, idea_of_week, learn_next, quiz, metrics_summary, weekly_sections], channels: [app, email]}
   - {name: monthly_review, cron: "0 10 1 * *", steps: [career_map, state_of_tech, moat_radar, content_learnings, idea_pipeline_review, skill_progress, tuning_proposals, cost_report, monthly_sections], channels: [app, email]}

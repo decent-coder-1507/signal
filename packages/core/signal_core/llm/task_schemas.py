@@ -320,6 +320,103 @@ class SparkOut(Out):
     ideas: list[IdeaCard] = Field(default=[], max_length=3)
 
 
+# Deep brainstorm (lab/brainstorm.py): shifts → candidates → cull → web research → deep idea
+class Shift(Out):
+    name: str
+    what_is_changing: str
+    evidence: list[str] = Field(description="ids from the lists", min_length=1)
+    second_order: str
+    who_feels_it: str
+    unmet_need: str
+    counter_view: str
+
+
+class ShiftsOut(Out):
+    shifts: list[Shift] = Field(default=[], max_length=8)
+
+
+class Problem(Out):
+    who: str
+    problem: str
+    today: str
+    url: str
+    shift: str
+    why_it_changes: str
+
+
+class ProblemsOut(Out):
+    problems: list[Problem] = Field(default=[], max_length=14)
+
+
+class Candidate(Out):
+    title: str
+    for_whom: str
+    today: str
+    obvious_version: str
+    insight: str
+    idea: str
+    path: str
+    horizon: Literal["now", "1-2 years", "2-3 years"]
+    shifts: list[str] = Field(description="names of the shifts it rests on")
+    evidence: list[str] = Field(description="signal ids")
+
+
+class CandidatesOut(Out):
+    candidates: list[Candidate] = Field(default=[], max_length=16)
+
+
+class CullEntry(Out):
+    n: int
+    verdict: Literal["research", "pass"]
+    reason: str
+    killer_question: str = ""
+    rank: int = 99
+
+
+class CullOut(Out):
+    entries: list[CullEntry]
+
+
+class Finding(Out):
+    claim: str
+    url: str
+    kind: Literal["competitor", "demand", "money", "risk", "timing"]
+    cuts: Literal["for", "against"]
+
+
+class ResearchOut(Out):
+    findings: list[Finding]
+    not_found: list[str] = []
+    gap: str
+    verdict: Literal["build", "test", "park", "kill"]
+    reason: str
+    revive_if: str = ""
+    sharper_version: str = ""
+    scores: IdeaScores
+
+
+class Assumption(Out):
+    text: str
+    basis: Literal["evidence", "guess"]
+    test: str
+
+
+class DeepIdeaOut(Out):
+    worth_it: bool
+    worth_it_reason: str
+    insight: str
+    second_order: str
+    business: str
+    distribution: str
+    path: list[str]
+    assumptions: list[Assumption]
+    kill_criteria: list[str]
+    objection: str
+    answer: str
+    first_step: str
+    card: IdeaCard
+
+
 class BuildBriefOut(Out):
     brief_md: str
     claude_md: str
@@ -344,6 +441,12 @@ register(
     ReelOut,
     ArticleOut,
     SparkOut,
+    ShiftsOut,
+    ProblemsOut,
+    CandidatesOut,
+    CullOut,
+    ResearchOut,
+    DeepIdeaOut,
     BuildBriefOut,
 )
 

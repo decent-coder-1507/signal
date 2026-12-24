@@ -82,7 +82,7 @@ def cb(data: str) -> dict:  # type: ignore[type-arg]
 
 EXPECTED = {
     # continuous_ingest is off by default (ADR-033): fetching is on demand; the briefs fetch first.
-    "daily_brief": {"ingest_group", "score", "insights", "lab_spark", "gym_item", "assemble_brief"},
+    "daily_brief": {"ingest_group", "score", "insights", "gym_item", "assemble_brief"},
     "weekend_brief": {"ingest_group", "score", "insights", "assemble_brief"},
     "cards_nudge": {"cards_due_check"},
     "weekly_review": {

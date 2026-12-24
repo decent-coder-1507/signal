@@ -32,6 +32,12 @@ task_timeout_s:
   story_cards: 60
   brief_topline: 45
   cluster_tiebreak: 90
+  brainstorm_shifts: 900
+  brainstorm_problems: 1200
+  brainstorm_diverge: 1200     # max 555 s
+  brainstorm_cull: 600
+  brainstorm_research: 1200
+  brainstorm_deepen: 900
 task_max_tokens:
   enrich_items: 6000
   story_insight: 2500

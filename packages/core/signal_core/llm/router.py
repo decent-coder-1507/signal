@@ -104,6 +104,8 @@ async def call(
     user_initiated: bool = False,
     use_cache: bool = True,
     use_mcp: bool = False,
+    web: bool = False,
+    effort: str | None = None,
     messages: list[Msg] | None = None,
     now: datetime | None = None,
 ) -> CallResult[Any]:
@@ -177,6 +179,8 @@ async def call(
                     "inputs": inputs,
                     "attempt": attempt,
                     "use_mcp": use_mcp,
+                    "web": web,
+                    "effort": effort,
                     **({"timeout_s": timeout_s} if timeout_s else {}),
                 },
             )

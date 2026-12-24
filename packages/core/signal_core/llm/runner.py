@@ -54,6 +54,8 @@ def build_args(
     system_file: str,
     json_schema: dict[str, Any] | None,
     mcp_config: str | None,
+    web: bool = False,
+    effort: str | None = None,
 ) -> list[str]:
     args = [
         bin_path,
@@ -81,8 +83,13 @@ def build_args(
             "--allowedTools",
             "mcp__signal",
         ]
+    elif web:  # idea research: may search and read web pages, nothing else
+        args += ["--tools", "WebSearch,WebFetch", "--permission-mode", "dontAsk"]
+        args += ["--allowedTools", "WebSearch,WebFetch"]
     else:
         args += ["--tools", ""]
+    if effort:
+        args += ["--effort", effort]
     if json_schema is not None:
         args += ["--json-schema", json.dumps(json_schema, separators=(",", ":"))]
     return args
@@ -170,6 +177,8 @@ class ClaudeRunnerProvider:
                 system_file=sys_path,
                 json_schema=json_schema,
                 mcp_config=self.mcp_config if use_mcp else None,
+                web=bool((meta or {}).get("web")),
+                effort=(meta or {}).get("effort"),
             )
             async with self._sem:
                 t0 = time.monotonic()
