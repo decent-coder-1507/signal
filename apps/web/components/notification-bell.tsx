@@ -15,6 +15,7 @@ function hrefFor(n: Notification): string | null {
   const p = n.payload;
   if (typeof p.idea_id === "string") return `/lab/${p.idea_id}`;
   if (n.kind.includes("review")) return "/reviews";
+  if (n.kind === "brainstorm") return "/lab";
   const href = notificationHref(n); // shared with browser notifications: brief, weekly/monthly, cards, story, draft
   return href === "/" ? null : href;
 }

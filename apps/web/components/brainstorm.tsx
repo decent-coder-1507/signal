@@ -10,7 +10,7 @@ import { Card } from "@/components/ui/card";
 import { Dialog } from "@/components/ui/dialog";
 import { Field, inputClass } from "@/components/ui/field";
 import { useToast } from "@/components/ui/toast";
-import { get, post } from "@/lib/api";
+import { del, get, post } from "@/lib/api";
 import { errMsg } from "@/lib/hooks";
 import type { Finding } from "@/lib/lab-types";
 import { fmtDateTime } from "@/lib/labels";
@@ -40,7 +40,10 @@ type Result = {
   researched?: number;
   ideas?: { id: string; title: string; one_liner: string; verdict: string }[];
   passed?: Passed[];
+  waiting?: Rough[];
 };
+type Rough = { n: number; title: string; idea: string; for: string };
+type Reaction = "know" | "yes" | "no";
 type Action = {
   action: string;
   running: boolean;
@@ -57,6 +60,61 @@ const STEPS: Record<string, string> = {
   brainstorm_research: "Step 5/6: researching the best ones on the web (the longest step)…",
   brainstorm_deepen: "Step 6/6: thinking the survivors through…",
 };
+
+const REACTIONS: [Reaction, string][] = [
+  ["know", "I know such people"],
+  ["yes", "Interesting"],
+  ["no", "No"],
+];
+
+/** The rough ideas before any research: his yes and no decide what gets researched. */
+function RoughIdeas({ ideas, onSend }: { ideas: Rough[]; onSend: (reactions: Record<number, Reaction>, note: string) => void }) {
+  const [said, setSaid] = useState<Record<number, Reaction>>({});
+  const [note, setNote] = useState("");
+  return (
+    <div className="space-y-3 text-sm" data-testid="rough-ideas">
+      <p>
+        <span className="font-semibold">Your turn.</span> React to any of these {ideas.length} rough ideas; skip the ones you have no view on. Your picks are researched first (up to 4), and a “No” never is.
+      </p>
+      <ul className="space-y-3">
+        {ideas.map((i) => (
+          <li key={i.n} className="rounded-xl border border-border p-3">
+            <p className="font-semibold">{i.title}</p>
+            <p className="text-muted">For: {i.for}</p>
+            <p className="mt-1">{i.idea}</p>
+            <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label={`Your reaction to ${i.title}`}>
+              {REACTIONS.map(([key, label]) => (
+                <Button
+                  key={key}
+                  size="sm"
+                  variant={said[i.n] === key ? "primary" : "secondary"}
+                  aria-pressed={said[i.n] === key}
+                  onClick={() =>
+                    setSaid((s) => {
+                      const next = { ...s };
+                      if (s[i.n] === key) delete next[i.n];
+                      else next[i.n] = key;
+                      return next;
+                    })
+                  }
+                >
+                  {label}
+                </Button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <Field label="Anything to add? (optional)">
+        <textarea className={inputClass} rows={2} maxLength={1000} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Why you like or dislike some, or how you would change one." />
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="primary" disabled={!Object.keys(said).length && !note.trim()} onClick={() => onSend(said, note)}>Research my picks</Button>
+        <Button onClick={() => onSend({}, "")}>Let SIGNAL choose</Button>
+      </div>
+    </div>
+  );
+}
 
 export function Findings({ items }: { items: Finding[] }) {
   return (
@@ -98,12 +156,12 @@ export function Brainstorm() {
     was.current = Boolean(a?.running);
   }, [a, qc]);
 
-  async function start() {
+  async function start(answer?: { reactions: Record<number, Reaction>; note: string }) {
     setOpen(false);
     setShown(0);
     setStarting(true);
     try {
-      await post("/actions/brainstorm", { topic: topic.trim() || null });
+      await post("/actions/brainstorm", answer ?? { topic: topic.trim() || null });
       await qc.invalidateQueries({ queryKey: ["actions"] });
       setTopic("");
     } catch (e) {
@@ -125,11 +183,13 @@ export function Brainstorm() {
           {running
             ? `${STEPS[a?.step ?? ""] ?? "Starting…"} (takes a while; safe to close)`
             : failed
-              ? "The last brainstorm did not finish. Start it again: it continues from where it stopped."
+              ? r?.waiting
+                ? "The research did not finish. Send your reactions again: it continues from where it stopped."
+                : "The last brainstorm did not finish. Start it again: it continues from where it stopped."
               : !r
                 ? "Thinks deeply over a month of news, researches the best ideas, and says so when none is good enough."
                 : (r.note ??
-                  `${fmtDateTime(r.started_at)}${r.topic ? ` · on “${r.topic}”` : ""}: read ${r.read?.stories} stories → ${r.candidates} ideas → ${r.researched} researched → ${r.ideas?.length ? `${r.ideas.length} worth your time` : "none strong enough"}`)}
+                  `${fmtDateTime(r.started_at)}${r.topic ? ` · on “${r.topic}”` : ""}: read ${r.read?.stories} stories → ${r.candidates} ideas → ${r.waiting ? "waiting for your yes or no" : `${r.researched} researched → ${r.ideas?.length ? `${r.ideas.length} worth your time` : "none strong enough"}`}`)}
         </span>
         {!running && past.length > 1 && (
           <select aria-label="Earlier brainstorms" className={inputClass + " mt-0 w-auto"} value={shown} onChange={(e) => setShown(Number(e.target.value))}>
@@ -143,6 +203,7 @@ export function Brainstorm() {
         )}
       </div>
       {a?.claude_login_ok === false && <p className="text-xs text-bad">Claude is logged out, so a brainstorm can&apos;t run. See Today for the fix.</p>}
+      {!running && r?.waiting && <RoughIdeas key={r.started_at} ideas={r.waiting} onSend={(reactions, note) => void start({ reactions, note })} />}
       {!running && r?.ideas?.map((i) => (
         <Link key={i.id} href={`/lab/${i.id}`} className="block rounded-xl border border-border p-3 text-sm hover:border-accent">
           <Badge tone={i.verdict === "build" ? "good" : "warn"}>{i.verdict === "build" ? "Build" : "Test first"}</Badge> <span className="font-semibold">{i.title}</span>
@@ -225,13 +286,45 @@ export function Brainstorm() {
 
 /** Real people's problems SIGNAL has collected; the most repeated ones first. Every brainstorm adds to it. */
 export function ProblemBank() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  const [text, setText] = useState("");
+  const [saving, setSaving] = useState(false);
   const q = useQuery({
     queryKey: ["lab", "problems"],
     queryFn: () => get<{ total: number; problems: BankProblem[] }>("/lab/problems"),
   });
-  if (!q.data?.total) return null;
+  async function save(run: () => Promise<unknown>, done: string) {
+    setSaving(true);
+    try {
+      await run();
+      setText("");
+      toast(done, "good");
+      await qc.invalidateQueries({ queryKey: ["lab", "problems"] });
+    } catch (e) {
+      toast(errMsg(e), "bad");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   return (
-    <Card className="mb-4" data-testid="problem-bank">
+    <Card className="mb-4 space-y-3" data-testid="problem-bank">
+      <form
+        className="flex flex-wrap items-end gap-2"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save(() => post("/lab/problems", { text: text.trim() }), "Saved. The next brainstorm starts from it.");
+        }}
+      >
+        <div className="min-w-0 flex-1 basis-72">
+          <Field label="I noticed…">
+            <input className={inputClass} value={text} maxLength={500} onChange={(e) => setText(e.target.value)} placeholder="A problem you saw someone have. Leave out client names and private details." />
+          </Field>
+        </div>
+        <Button type="submit" disabled={saving || text.trim().length < 10}>Save</Button>
+      </form>
+      {q.data && q.data.total > 0 && (
       <details className="text-sm">
         <summary className="cursor-pointer font-medium">Problem bank ({q.data.total})</summary>
         <p className="mt-1 text-xs text-muted">
@@ -247,6 +340,9 @@ export function ProblemBank() {
               {p.how_often && <p className="mt-1"><span className="text-muted">How often:</span> {p.how_often}</p>}
               {p.cost && <p className="mt-1"><span className="text-muted">Cost:</span> {p.cost}</p>}
               {p.today && <p className="mt-1"><span className="text-muted">Today:</span> {p.today}</p>}
+              {p.evidence[0].source === "you" && (
+                <button type="button" disabled={saving} className="mt-1 text-xs text-muted hover:text-bad hover:underline" onClick={() => void save(() => del(`/lab/problems/${p.id}`), "Deleted.")}>Delete</button>
+              )}
               {p.evidence.map((e) => (
                 <p key={e.url} className="mt-1 text-xs text-muted">
                   {e.quote && <>“{e.quote}” </>}
@@ -259,6 +355,7 @@ export function ProblemBank() {
           ))}
         </ul>
       </details>
+      )}
     </Card>
   );
 }
