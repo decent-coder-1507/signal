@@ -8,9 +8,10 @@ from typing import Any
 from sqlalchemy import select
 
 from signal_core.db.models import Idea
-from signal_core.lab.brainstorm import brainstorm
+from signal_core.lab.brainstorm import brainstorm, close_waiting, finish, waiting_run
 from signal_core.lab.problems import read_problems
 from signal_core.lab.service import detect_sparks
+from signal_core.notify.dispatcher import dispatch
 from signal_core.routines.engine import StepContext, step
 
 
@@ -22,12 +23,25 @@ async def step_spark(ctx: StepContext) -> dict[str, Any]:
 
 @step("read_problems")
 async def step_read_problems(ctx: StepContext) -> dict[str, Any]:
+    if "reactions" in ctx.params:
+        return {"skipped": "finishing a brainstorm"}
     return await read_problems(ctx.session, ctx.now, ctx.run.id)
 
 
 @step("lab_brainstorm")
 async def step_brainstorm(ctx: StepContext) -> dict[str, Any]:
-    return await brainstorm(ctx.session, ctx.now, ctx.params.get("topic"), ctx.run.id, str(ctx.routine.id))
+    ids = (ctx.run.id, str(ctx.routine.id))
+    if waiting := await waiting_run(ctx.session):
+        state = close_waiting(waiting)
+        if not ctx.params.get("fresh"):  # his answer, or a scheduled run that finds the last one unanswered
+            said, note = ctx.params.get("reactions") or {}, ctx.params.get("note") or ""
+            return await finish(ctx.session, state, said, note, *ids)
+    out = await brainstorm(ctx.session, ctx.now, ctx.params.get("topic"), *ids)
+    if "state" in out:
+        ctx.outputs["_brainstorm_state"] = out.pop("state")  # "_" keeps it out of the API
+        title = f"{len(out['waiting'])} rough product ideas are waiting for your yes or no in Lab"
+        await dispatch(ctx.session, "app", "brainstorm", {"title": title})
+    return out
 
 
 @step("idea_of_week")

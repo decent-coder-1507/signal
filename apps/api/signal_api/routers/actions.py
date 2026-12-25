@@ -7,7 +7,7 @@ the request returns at once and the run is recorded like any other (Ops → Runs
 from __future__ import annotations
 
 from datetime import UTC, datetime, timedelta
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -16,6 +16,7 @@ from sqlalchemy import desc, select
 from signal_api.deps import DB, CurrentUser
 from signal_core.db.models import Routine, Run
 from signal_core.jobs import enqueue
+from signal_core.lab.brainstorm import waiting_run
 from signal_core.routines.engine import is_pipeline, pipeline_running, running_since, set_running
 
 router = APIRouter(tags=["actions"])
@@ -130,6 +131,9 @@ async def list_actions(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
 class ActionIn(BaseModel):
     wait_for_x: bool = False  # legacy (older pages): the server now decides about X itself
     topic: str | None = Field(None, max_length=1000)  # brainstorm: think about this instead of everything
+    # brainstorm: his answer to the rough ideas (idea number → reaction), which starts the research
+    reactions: dict[int, Literal["know", "yes", "no"]] | None = None
+    note: str = Field("", max_length=1000)
 
 
 @router.post("/actions/{action}", status_code=202)
@@ -140,6 +144,8 @@ async def start_action(action: str, _: CurrentUser, db: DB, body: ActionIn | Non
     run = await _last_run(db, r)
     if _running(run, now) or await running_since(db, str(r.id), now):
         return {"action": action, "queued": False, "running": True, "last": _run_out(run)}
+    if action == "brainstorm" and body and body.reactions is not None and not await waiting_run(db):
+        raise HTTPException(409, "this brainstorm is already finished")
     busy = await pipeline_running(db, now) if is_pipeline(r) else None
     if (
         busy
@@ -157,9 +163,11 @@ async def start_action(action: str, _: CurrentUser, db: DB, body: ActionIn | Non
     from signal_core.radar.xbridge import request_x
 
     x = action in ("all", "x") and request_x(now)
-    params = {"wait_for_x": True, "queued_at": now.isoformat()} if x else None
-    if action == "brainstorm" and body and body.topic and body.topic.strip():
-        params = {"topic": body.topic.strip()}
+    params: dict[str, Any] | None = {"wait_for_x": True, "queued_at": now.isoformat()} if x else None
+    if action == "brainstorm":
+        params = {"fresh": True, "topic": ((body and body.topic) or "").strip() or None}
+        if body and body.reactions is not None:
+            params = {"reactions": {str(n): v for n, v in body.reactions.items()}, "note": body.note.strip()}
     await enqueue(
         "run_routine",
         key=f"{r.id}:{now.strftime('%Y%m%d%H%M%S')}",

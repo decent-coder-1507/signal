@@ -14,6 +14,7 @@ from sqlalchemy import desc, func, select
 from signal_api.deps import DB, CurrentUser
 from signal_core.db.models import BankProblem, BuildBrief, BuildLog, Idea, Run, Story
 from signal_core.lab import service as lab
+from signal_core.lab.problems import NOTICED, notice
 
 router = APIRouter(tags=["lab"])
 
@@ -107,14 +108,17 @@ async def list_brainstorms(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
     return [
         {"started_at": r.started_at.isoformat(), **r.outputs["lab_brainstorm"]}
         for r in (await db.execute(q)).scalars()
-        if (r.outputs or {}).get("lab_brainstorm")
+        if (b := (r.outputs or {}).get("lab_brainstorm")) and not b.get("replaced")
     ]
 
 
 @router.get("/lab/problems")
 async def list_problems(_: CurrentUser, db: DB) -> dict[str, Any]:
     q = select(BankProblem).order_by(
-        desc(BankProblem.seen), desc(BankProblem.last_seen), desc(BankProblem.id)
+        desc(BankProblem.who == "You noticed"),
+        desc(BankProblem.seen),
+        desc(BankProblem.last_seen),
+        desc(BankProblem.id),
     )
     keys = ("who", "problem", "how_often", "cost", "today", "evidence", "seen")
     return {
@@ -124,6 +128,27 @@ async def list_problems(_: CurrentUser, db: DB) -> dict[str, Any]:
             for p in (await db.execute(q.limit(100))).scalars()
         ],
     }
+
+
+class NoticeIn(BaseModel):
+    text: str = Field(min_length=10, max_length=500)
+
+
+@router.post("/lab/problems", status_code=201)
+async def add_notice(body: NoticeIn, _: CurrentUser, db: DB) -> dict[str, bool]:
+    await notice(db, body.text.strip(), datetime.now(UTC))
+    await db.commit()
+    return {"ok": True}
+
+
+@router.delete("/lab/problems/{pid}")
+async def delete_notice(pid: uuid.UUID, _: CurrentUser, db: DB) -> dict[str, bool]:
+    p = await db.get(BankProblem, pid)
+    if p is None or p.evidence[0]["source"] != NOTICED:
+        raise HTTPException(404, "only your own notes can be deleted")
+    await db.delete(p)
+    await db.commit()
+    return {"ok": True}
 
 
 class IdeaIn(BaseModel):

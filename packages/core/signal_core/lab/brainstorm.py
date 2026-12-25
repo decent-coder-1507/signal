@@ -1,5 +1,8 @@
 """Deep idea brainstorm (LAB): think from a month of signals to at most two researched product ideas, often none.
 
+It runs in two halves. After the rough ideas it stops and waits for Srijoy's yes or no (`waiting`); `finish` goes on
+from there. If nobody answers, the next scheduled run finishes the waiting one with the critic's own picks.
+
 Six separate Opus stages, so no stage marks its own homework: the shifts under the news → a
 web hunt for real problems → 10–14 different candidates
 → a critic keeps at most 4 → each is researched on the web (competitors, demand, money, the killer question) → the ones
@@ -10,6 +13,7 @@ from __future__ import annotations
 
 import asyncio
 import uuid
+from collections.abc import Callable
 from datetime import datetime, timedelta
 from itertools import zip_longest
 from typing import Any
@@ -115,45 +119,34 @@ async def _real_urls(urls: set[str]) -> set[str]:
     return {u for u, g in zip(urls, good, strict=True) if g}
 
 
-async def brainstorm(
-    session: AsyncSession,
-    now: datetime,
-    topic: str | None = None,
-    run_id: uuid.UUID | None = None,
-    routine_id: str | None = None,
-) -> dict[str, Any]:
-    async def progress(step: str) -> None:
-        if routine_id:
-            await set_running(routine_id, True, step=step)
+async def waiting_run(session: AsyncSession) -> Run | None:
+    """The brainstorm that is waiting for a yes or no on its rough ideas, if any."""
+    q = select(Run).where(
+        Run.name == "action_brainstorm", Run.outputs["lab_brainstorm"]["waiting"].is_not(None)
+    )
+    return (await session.execute(q.order_by(desc(Run.started_at)).limit(1))).scalar_one_or_none()
 
+
+def close_waiting(run: Run) -> dict[str, Any]:
+    """Take the state out of a waiting run, which is then hidden: its story goes on in the run that finishes it."""
+    out = dict(run.outputs)
+    state: dict[str, Any] = out.pop("_brainstorm_state")
+    out["lab_brainstorm"] = {k: v for k, v in out["lab_brainstorm"].items() if k != "waiting"} | {
+        "replaced": True
+    }
+    run.outputs = out
+    return state
+
+
+async def _me(session: AsyncSession) -> tuple[Profile | None, dict[str, Any], list[str]]:
     cfg = get_config()
     prof = (await session.execute(select(Profile).where(Profile.user_id == OWNER_ID))).scalar_one_or_none()
-    role = prof.role if prof else cfg.profile.owner.role
-    who = {"owner": cfg.profile.owner.name, "role": role}
-    signals = await _signals(session, now, topic)
-    if not signals:
-        return {"topic": topic, "note": "No scored stories in the last four weeks. Run a Refresh first."}
-    pains, web_known = await bank_problems(session, topic)
-    experience = list(
-        (
-            await session.execute(select(RawMaterial.text).where(RawMaterial.confidentiality == "public"))
-        ).scalars()
-    )
-    experience = [t[:400] for t in experience if len(t) > 40]
-    ideas = list((await session.execute(select(Idea).order_by(desc(Idea.created_at)).limit(60))).scalars())
-    old = (
-        await session.execute(
-            select(Run.outputs).where(Run.name == "action_brainstorm").order_by(desc(Run.started_at)).limit(5)
-        )
-    ).scalars()
-    parked = [
-        f"{p['title']}: {p['reason']}" + (f" Revive if: {p['revive_if']}" if p.get("revive_if") else "")
-        for o in old
-        for p in ((o or {}).get("lab_brainstorm") or {}).get("passed", [])
-        if p.get("stage") != "first cut"
-    ]
-    by_id = {x["id"]: x for x in [*signals, *pains]}
+    who = {"owner": cfg.profile.owner.name, "role": prof.role if prof else cfg.profile.owner.role}
+    mine = await session.execute(select(RawMaterial.text).where(RawMaterial.confidentiality == "public"))
+    return prof, who, [t[:400] for t in mine.scalars() if len(t) > 40]
 
+
+def _picker(by_id: dict[str, dict[str, Any]]) -> Callable[[list[str]], list[dict[str, Any]]]:
     def pick(refs: list[str]) -> list[dict[str, Any]]:
         got = [by_id[r] for r in dict.fromkeys(refs) if r in by_id]  # unknown ids are dropped
         return [
@@ -164,6 +157,39 @@ async def brainstorm(
             }
             for g in got
         ]
+
+    return pick
+
+
+async def brainstorm(
+    session: AsyncSession,
+    now: datetime,
+    topic: str | None = None,
+    run_id: uuid.UUID | None = None,
+    routine_id: str | None = None,
+) -> dict[str, Any]:
+    """First half: read, think, and return 10–14 rough ideas that wait for a yes or no."""
+
+    async def progress(step: str) -> None:
+        if routine_id:
+            await set_running(routine_id, True, step=step)
+
+    _, who, experience = await _me(session)
+    signals = await _signals(session, now, topic)
+    if not signals:
+        return {"topic": topic, "note": "No scored stories in the last four weeks. Run a Refresh first."}
+    pains, web_known, noticed = await bank_problems(session, topic)
+    ideas = list((await session.execute(select(Idea).order_by(desc(Idea.created_at)).limit(60))).scalars())
+    q = select(Run.outputs).where(Run.name == "action_brainstorm").order_by(desc(Run.started_at)).limit(10)
+    old = list((await session.execute(q)).scalars())
+    said = [x["his_note"] for o in old if (x := (o or {}).get("lab_brainstorm") or {}).get("his_note")]
+    parked = [
+        f"{p['title']}: {p['reason']}" + (f" Revive if: {p['revive_if']}" if p.get("revive_if") else "")
+        for o in old
+        for p in ((o or {}).get("lab_brainstorm") or {}).get("passed", [])
+        if p.get("stage") != "first cut"
+    ]
+    pick = _picker({x["id"]: x for x in [*signals, *pains]})
 
     await progress("brainstorm_shifts")
     r = await _ask(
@@ -204,6 +230,8 @@ async def brainstorm(
             "problems": problems + [p for p in web_known if p["url"] not in real],
             "stories": pick(used),
             "experience": experience,
+            "noticed": noticed,
+            "said": said,
             "kept": [i.title for i in ideas if i.status not in ("spark", "killed", "archived")],
             "killed": [f"{i.title} ({i.kill_reason})" for i in ideas if i.status == "killed"],
             "existing": [i.title for i in ideas],
@@ -214,24 +242,78 @@ async def brainstorm(
     )
     cands = [{"n": n, **c.model_dump()} for n, c in enumerate(r.output.candidates, 1)]
 
+    base: dict[str, Any] = {
+        "topic": topic,
+        "read": {"stories": len(signals), "problems": len(pains)},
+        "shifts": [{**s, "evidence": [x["title"] for x in pick(s["evidence"])]} for s in shifts],
+        "problems": problems,
+        "candidates": len(cands),
+    }
+    if not cands:
+        return base | {"researched": 0, "ideas": [], "passed": []}
+    rough = [{"n": c["n"], "title": c["title"], "idea": c["idea"], "for": c["for_whom"]} for c in cands]
+    refs = {ref for s in shifts for ref in s["evidence"]} | {ref for c in cands for ref in c["evidence"]}
+    state: dict[str, Any] = {
+        "base": base,
+        "cands": cands,
+        "shifts": shifts,
+        "by_id": {x["id"]: x for x in [*signals, *pains]},
+    }
+    state["by_id"] = {k: v for k, v in state["by_id"].items() if k in refs}
+    return base | {"waiting": rough, "state": state}
+
+
+async def finish(
+    session: AsyncSession,
+    state: dict[str, Any],
+    reactions: dict[str, str],
+    note: str,
+    run_id: uuid.UUID | None = None,
+    routine_id: str | None = None,
+) -> dict[str, Any]:
+    """Second half: critic → research → full ideas. `reactions`: idea number → know (he knows such people) | yes | no.
+    What he says no to is never researched; what he likes goes to research before the critic's own picks."""
+
+    async def progress(step: str) -> None:
+        if routine_id:
+            await set_running(routine_id, True, step=step)
+
+    prof, who, experience = await _me(session)
+    base, cands, shifts, by_id = state["base"], state["cands"], state["shifts"], state["by_id"]
+    pick = _picker(by_id)
+    for c in cands:
+        c["said"] = reactions.get(str(c["n"]), "")
+
     await progress("brainstorm_cull")
-    passed: list[dict[str, Any]] = []
+    passed: list[dict[str, Any]] = [
+        _cut(c, "You said no.", "you said no") for c in cands if c["said"] == "no"
+    ]
     todo: list[tuple[dict[str, Any], str]] = []
-    if cands:
+    if left := [c for c in cands if c["said"] != "no"]:
         r = await _ask(
-            "brainstorm_cull", {"role": role, "topic": topic, "candidates": cands}, run_id, effort="high"
+            "brainstorm_cull",
+            {"role": who["role"], "topic": base["topic"], "candidates": left, "note": note},
+            run_id,
+            effort="high",
         )
         cuts = {e.n: e for e in r.output.entries}
-        best = sorted((e for e in r.output.entries if e.verdict == "research"), key=lambda e: e.rank)
-        chosen = [e.n for e in best[:MAX_RESEARCH]]
-        todo = [(c, cuts[c["n"]].killer_question) for c in cands if c["n"] in chosen]
-        for c in cands:
-            if c["n"] not in chosen:
-                why = cuts[c["n"]].reason if c["n"] in cuts else "Not picked for research."
+        rank = {n: e.rank for n, e in cuts.items()}
+        liked = [c for c in left if c["said"]]
+        liked.sort(key=lambda c: (c["said"] != "know", rank.get(c["n"], 99)))
+        others = [c for c in left if not c["said"] and c["n"] in cuts and cuts[c["n"]].verdict == "research"]
+        others.sort(key=lambda c: rank[c["n"]])
+        chosen = [*liked, *others][:MAX_RESEARCH]
+        for c in left:
+            cut = cuts.get(c["n"])
+            if c in chosen:
+                question = cut.killer_question if cut else ""
+                todo.append((c, question or "Would this person really use it every week, and pay for it?"))
+            elif c["said"]:
                 passed.append(
-                    {"title": c["title"], "idea": c["idea"], "for": c["for_whom"], "reason": why}
-                    | {"stage": "first cut"}
+                    _cut(c, f"You liked it, but only {MAX_RESEARCH} are researched per run.", "liked")
                 )
+            else:
+                passed.append(_cut(c, cut.reason if cut else "Not picked for research.", "first cut"))
 
     await progress("brainstorm_research")
 
@@ -272,7 +354,7 @@ async def brainstorm(
         refs = [*c["evidence"], *(x for s in mine for x in s["evidence"])]
         return await _ask(
             "brainstorm_deepen",
-            {**who, "stack": prof.stack if prof else [], "c": c, "r": res, "shifts": mine}
+            {**who, "stack": prof.stack if prof else [], "c": c, "r": res, "shifts": mine, "note": note}
             | {"signals": pick(refs), "experience": experience},
             run_id,
             effort="xhigh",
@@ -315,16 +397,11 @@ async def brainstorm(
             {"id": str(idea.id), "title": idea.title, "one_liner": idea.one_liner, "verdict": res["verdict"]}
         )
     await session.flush()
-    return {
-        "topic": topic,
-        "read": {"stories": len(signals), "problems": len(pains)},
-        "shifts": [{**s, "evidence": [x["title"] for x in pick(s["evidence"])]} for s in shifts],
-        "problems": problems,
-        "candidates": len(cands),
-        "researched": len(todo),
-        "ideas": made,
-        "passed": passed,
-    }
+    return {**base, "researched": len(todo), "ideas": made, "passed": passed, "his_note": note}
+
+
+def _cut(c: dict[str, Any], reason: str, stage: str) -> dict[str, Any]:
+    return {"title": c["title"], "idea": c["idea"], "for": c["for_whom"], "reason": reason, "stage": stage}
 
 
 def _pass(c: dict[str, Any], res: dict[str, Any], reason: str) -> dict[str, Any]:

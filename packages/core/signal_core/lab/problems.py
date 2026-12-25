@@ -21,6 +21,15 @@ from signal_core.truth import is_verbatim
 
 log = get_logger("problems")
 MAX_ITEMS, CHUNK = 600, 25
+NOTICED = "you"  # the evidence source of a problem he typed in himself
+
+
+async def notice(session: AsyncSession, text: str, now: datetime) -> None:
+    ev = {"source": NOTICED, "url": "", "date": now.date().isoformat()}
+    vec = (await get_embedder().embed([text]))[0]
+    session.add(
+        BankProblem(who="You noticed", problem=text, evidence=[ev], last_seen=now.date(), embedding=vec)
+    )
 
 
 async def read_problems(
@@ -126,9 +135,9 @@ async def add_problems(session: AsyncSession, found: list[dict[str, Any]], run_i
 
 async def bank_problems(
     session: AsyncSession, topic: str | None
-) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]], list[str]]:
     """For a brainstorm: up to 50 problems from stored items (most repeated first, then spread over the rest, or the
-    closest to the topic), and up to 15 that earlier brainstorms found on the web."""
+    closest to the topic), up to 15 that earlier brainstorms found on the web, and what he noticed himself."""
     q = select(BankProblem).order_by(
         desc(BankProblem.seen), desc(BankProblem.last_seen), desc(BankProblem.id)
     )
@@ -136,8 +145,11 @@ async def bank_problems(
         q = select(BankProblem).order_by(
             BankProblem.embedding.cosine_distance((await get_embedder().embed([topic]))[0])
         )
-    pains, web = [], []
+    pains, web, noticed = [], [], []
     for b in (await session.execute(q)).scalars():
+        if b.evidence[0]["source"] == NOTICED:
+            noticed.append(b.problem)  # kept apart: his own words never go into a call that can reach the web
+            continue
         item = next((e for e in b.evidence if e.get("item_id")), None)
         if item is None:
             web.append(
@@ -155,4 +167,4 @@ async def bank_problems(
         rest = [p for p in pains if p not in top]
         room = 50 - len(top)
         pains = top + rest[:: max(1, len(rest) // room)][:room]
-    return [{**p, "id": f"P{n}"} for n, p in enumerate(pains[:50], 1)], web[:15]
+    return [{**p, "id": f"P{n}"} for n, p in enumerate(pains[:50], 1)], web[:15], noticed[:20]
