@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
-import { Brainstorm } from "@/components/brainstorm";
+import { Brainstorm, ProblemBank } from "@/components/brainstorm";
 import { PageTitle } from "@/components/shell";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,7 @@ export default function LabPage() {
         </div>
       </div>
       <Brainstorm />
+      <ProblemBank />
       {q.isLoading ? (
         <p className="text-sm text-muted">Loading…</p>
       ) : (

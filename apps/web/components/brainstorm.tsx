@@ -19,6 +19,16 @@ import { safeUrl } from "@/lib/safe-url";
 type Shift = { name: string; what_is_changing: string; second_order: string; unmet_need: string; counter_view: string; evidence: string[] };
 type Passed = { title: string; idea: string; for: string; stage: string; reason: string; revive_if?: string; findings?: Finding[] };
 type Problem = { who: string; problem: string; today: string; url: string; why_it_changes: string };
+type BankProblem = {
+  id: string;
+  who: string;
+  problem: string;
+  how_often: string;
+  cost: string;
+  today: string;
+  seen: number;
+  evidence: { url: string; source: string; quote?: string }[];
+};
 type Result = {
   started_at: string;
   topic?: string | null;
@@ -39,6 +49,7 @@ type Action = {
   last: { status: string; outputs: { lab_brainstorm?: object } } | null;
 };
 const STEPS: Record<string, string> = {
+  read_problems: "First: reading new posts and notices for real people's problems…",
   brainstorm_shifts: "Step 1/6: finding what is really changing under a month of news…",
   brainstorm_problems: "Step 2/6: looking on the web for real people's problems…",
   brainstorm_diverge: "Step 3/6: thinking up different products for different people…",
@@ -208,6 +219,46 @@ export function Brainstorm() {
           <Button type="submit" variant="primary">Start</Button>
         </form>
       </Dialog>
+    </Card>
+  );
+}
+
+/** Real people's problems SIGNAL has collected; the most repeated ones first. Every brainstorm adds to it. */
+export function ProblemBank() {
+  const q = useQuery({
+    queryKey: ["lab", "problems"],
+    queryFn: () => get<{ total: number; problems: BankProblem[] }>("/lab/problems"),
+  });
+  if (!q.data?.total) return null;
+  return (
+    <Card className="mb-4" data-testid="problem-bank">
+      <details className="text-sm">
+        <summary className="cursor-pointer font-medium">Problem bank ({q.data.total})</summary>
+        <p className="mt-1 text-xs text-muted">
+          Real people&apos;s problems, most repeated first{q.data.total > q.data.problems.length ? ` (top ${q.data.problems.length} shown)` : ""}. Each brainstorm adds to it and thinks from it.
+        </p>
+        <ul className="mt-3 space-y-3">
+          {q.data.problems.map((p) => (
+            <li key={p.id} className="break-words">
+              <p className="font-semibold">
+                {p.who} {p.seen > 1 && <Badge tone="warn">reported on {p.seen} days</Badge>}
+              </p>
+              <p>{p.problem}</p>
+              {p.how_often && <p className="mt-1"><span className="text-muted">How often:</span> {p.how_often}</p>}
+              {p.cost && <p className="mt-1"><span className="text-muted">Cost:</span> {p.cost}</p>}
+              {p.today && <p className="mt-1"><span className="text-muted">Today:</span> {p.today}</p>}
+              {p.evidence.map((e) => (
+                <p key={e.url} className="mt-1 text-xs text-muted">
+                  {e.quote && <>“{e.quote}” </>}
+                  {safeUrl(e.url) && (
+                    <a href={safeUrl(e.url)} target="_blank" rel="noopener noreferrer" className="text-accent hover:underline">{e.source}</a>
+                  )}
+                </p>
+              ))}
+            </li>
+          ))}
+        </ul>
+      </details>
     </Card>
   );
 }
