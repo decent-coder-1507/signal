@@ -7,7 +7,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
-Ring = Literal["core", "adjacent", "wide"]
+Ring = Literal["core", "adjacent", "wide", "problems"]  # problems: read only for the problem bank
 Tier = Literal["fast", "balanced", "deep"]
 
 

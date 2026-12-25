@@ -32,6 +32,8 @@ task_timeout_s:
   story_cards: 60
   brief_topline: 45
   cluster_tiebreak: 90
+  read_problems: 300
+  match_problems: 180
   brainstorm_shifts: 900
   brainstorm_problems: 1200
   brainstorm_diverge: 1200     # max 555 s

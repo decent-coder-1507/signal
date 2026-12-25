@@ -9,6 +9,7 @@ from sqlalchemy import select
 
 from signal_core.db.models import Idea
 from signal_core.lab.brainstorm import brainstorm
+from signal_core.lab.problems import read_problems
 from signal_core.lab.service import detect_sparks
 from signal_core.routines.engine import StepContext, step
 
@@ -17,6 +18,11 @@ from signal_core.routines.engine import StepContext, step
 async def step_spark(ctx: StepContext) -> dict[str, Any]:
     ideas = await detect_sparks(ctx.session, ctx.now, ctx.run.id)
     return {"sparks": len(ideas), "best": max((i.lab_score for i in ideas), default=None)}
+
+
+@step("read_problems")
+async def step_read_problems(ctx: StepContext) -> dict[str, Any]:
+    return await read_problems(ctx.session, ctx.now, ctx.run.id)
 
 
 @step("lab_brainstorm")

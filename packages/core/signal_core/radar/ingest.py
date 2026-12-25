@@ -240,7 +240,9 @@ async def store_entries(
             word_count=n.word_count,
             raw={**e.raw, "source_url": e.url},
             signal_meta=e.signal_meta,
-            status="new",
+            status="problem_source"
+            if src.ring == "problems"
+            else "new",  # never screened, so never in a brief
             is_capture=is_capture,
             capture_intent=capture_intent,
             primary_source=src.tier == 1,

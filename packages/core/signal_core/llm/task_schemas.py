@@ -348,6 +348,29 @@ class ProblemsOut(Out):
     problems: list[Problem] = Field(default=[], max_length=14)
 
 
+class SeenProblem(Out):
+    item_id: str
+    who: str
+    problem: str
+    how_often: str = ""
+    cost: str = ""
+    today: str = ""
+    quote_span: str
+
+
+class SeenProblemsOut(Out):
+    problems: list[SeenProblem] = []
+
+
+class SameProblem(Out):
+    n: str = Field(description="the new problem, like N4")
+    same_as: str = Field(description="an earlier id, like B2 or N1")
+
+
+class SameProblemsOut(Out):
+    matches: list[SameProblem] = []
+
+
 class Candidate(Out):
     title: str
     for_whom: str
@@ -442,6 +465,8 @@ register(
     ArticleOut,
     SparkOut,
     ShiftsOut,
+    SeenProblemsOut,
+    SameProblemsOut,
     ProblemsOut,
     CandidatesOut,
     CullOut,

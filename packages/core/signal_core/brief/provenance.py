@@ -16,7 +16,7 @@ from signal_core.settings import get_settings
 # An on-demand brief (POST /briefs/generate) has no routine run, so its AI calls are the un-run-tagged ledger rows
 # written in the minutes before it was stored (the pipeline pass + top line).
 ON_DEMAND_WINDOW = timedelta(minutes=15)
-NOT_PASSED = ("new", "prefiltered_out", "duplicate")
+NOT_PASSED = ("new", "prefiltered_out", "duplicate", "problem_source")
 
 
 def _uuid(v: object) -> uuid.UUID | None:
@@ -47,7 +47,7 @@ async def brief_provenance(session: AsyncSession, b: Brief) -> dict[str, Any]:
     items = (
         await session.execute(
             select(
-                func.count().filter(Item.status != "duplicate"),
+                func.count().filter(Item.status.notin_(("duplicate", "problem_source"))),
                 func.count().filter(Item.status.notin_(NOT_PASSED)),
             ).where(in_window)
         )

@@ -9,10 +9,10 @@ from typing import Any, Literal
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import Response
 from pydantic import BaseModel, Field
-from sqlalchemy import desc, select
+from sqlalchemy import desc, func, select
 
 from signal_api.deps import DB, CurrentUser
-from signal_core.db.models import BuildBrief, BuildLog, Idea, Run, Story
+from signal_core.db.models import BankProblem, BuildBrief, BuildLog, Idea, Run, Story
 from signal_core.lab import service as lab
 
 router = APIRouter(tags=["lab"])
@@ -109,6 +109,21 @@ async def list_brainstorms(_: CurrentUser, db: DB) -> list[dict[str, Any]]:
         for r in (await db.execute(q)).scalars()
         if (r.outputs or {}).get("lab_brainstorm")
     ]
+
+
+@router.get("/lab/problems")
+async def list_problems(_: CurrentUser, db: DB) -> dict[str, Any]:
+    q = select(BankProblem).order_by(
+        desc(BankProblem.seen), desc(BankProblem.last_seen), desc(BankProblem.id)
+    )
+    keys = ("who", "problem", "how_often", "cost", "today", "evidence", "seen")
+    return {
+        "total": (await db.execute(select(func.count()).select_from(BankProblem))).scalar_one(),
+        "problems": [
+            {"id": str(p.id)} | {k: getattr(p, k) for k in keys}
+            for p in (await db.execute(q.limit(100))).scalars()
+        ],
+    }
 
 
 class IdeaIn(BaseModel):

@@ -150,7 +150,7 @@ class Item(Row):
     prefilter_score: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str] = mapped_column(
         String(24), default="new"
-    )  # new|prefiltered_out|enriched|archived|duplicate
+    )  # new|prefiltered_out|enriched|archived|duplicate|problem_source
     is_capture: Mapped[bool] = mapped_column(Boolean, default=False)
     capture_intent: Mapped[str | None] = mapped_column(String(16))
     signal_meta: Mapped[Any] = mapped_column(J, default=dict)  # points, stars, likes velocity
@@ -520,6 +520,21 @@ class Idea(Row):
     deep: Mapped[Any] = mapped_column(J, default=dict)  # brainstorm: research, business, path, assumptions…
     prompt_version: Mapped[str] = mapped_column(String(32), default="")
     model: Mapped[str] = mapped_column(String(64), default="")
+
+
+class BankProblem(Row):
+    """A real problem of a real kind of person, kept for good; each new report of it adds evidence."""
+
+    __tablename__ = "problems"
+    who: Mapped[str] = mapped_column(Text)
+    problem: Mapped[str] = mapped_column(Text)
+    how_often: Mapped[str] = mapped_column(Text, default="")
+    cost: Mapped[str] = mapped_column(Text, default="")
+    today: Mapped[str] = mapped_column(Text, default="")
+    evidence: Mapped[Any] = mapped_column(J, default=list)  # [{item_id, url, title, source, date, quote}]
+    seen: Mapped[int] = mapped_column(Integer, default=1)  # different days it was reported on
+    last_seen: Mapped[date] = mapped_column(Date)
+    embedding: Mapped[Any] = mapped_column(vec())
 
 
 class IdeaEvidence(Row):

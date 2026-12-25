@@ -739,6 +739,16 @@ def brainstorm_problems(inputs: dict[str, Any]) -> dict[str, Any]:
     return {"problems": []}  # mock mode never goes on the web
 
 
+@mock_generator("read_problems")
+def read_problems(inputs: dict[str, Any]) -> dict[str, Any]:
+    return {"problems": []}
+
+
+@mock_generator("match_problems")
+def match_problems(inputs: dict[str, Any]) -> dict[str, Any]:
+    return {"matches": []}
+
+
 @mock_generator("brainstorm_diverge")
 def brainstorm_diverge(inputs: dict[str, Any]) -> dict[str, Any]:
     sh = inputs["shifts"][0]

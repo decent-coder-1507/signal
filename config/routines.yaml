@@ -6,7 +6,7 @@ routines:
   # Publishing pipeline (GOALS step 3): a ready-to-review LinkedIn post on Tuesday and Friday mornings. Never posts.
   - {name: post_proposals, cron: "0 8 * * 2,5", steps: [propose_post], channels: []}
   # Deep idea brainstorm (LAB): Monday and Thursday mornings, plus the Brainstorm button. About 10 Opus calls a run.
-  - {name: action_brainstorm, cron: "0 9 * * 1,4", steps: [lab_brainstorm], channels: []}
+  - {name: action_brainstorm, cron: "0 9 * * 1,4", steps: [read_problems, lab_brainstorm], channels: []}
   - {name: cards_nudge, cron: "0 13 * * *", steps: [cards_due_check], channels: [app]}
   - {name: weekly_review, cron: "0 10 * * 0", steps: [weekly_recap, content_plan, idea_of_week, learn_next, quiz, metrics_summary, weekly_sections], channels: [app, email]}
   - {name: monthly_review, cron: "0 10 1 * *", steps: [career_map, state_of_tech, moat_radar, content_learnings, idea_pipeline_review, skill_progress, tuning_proposals, cost_report, monthly_sections], channels: [app, email]}

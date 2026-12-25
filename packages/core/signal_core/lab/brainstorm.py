@@ -13,6 +13,7 @@ import uuid
 from datetime import datetime, timedelta
 from itertools import zip_longest
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from sqlalchemy import desc, select
@@ -33,7 +34,8 @@ from signal_core.db.models import (
 )
 from signal_core.db.session import session_scope
 from signal_core.embeddings import get_embedder
-from signal_core.lab.service import lab_score, pain_signals
+from signal_core.lab.problems import add_problems, bank_problems
+from signal_core.lab.service import lab_score
 from signal_core.llm import router as llm
 from signal_core.routines.engine import set_running
 from signal_core.sources.http import PoliteClient
@@ -131,9 +133,7 @@ async def brainstorm(
     signals = await _signals(session, now, topic)
     if not signals:
         return {"topic": topic, "note": "No scored stories in the last four weeks. Run a Refresh first."}
-    pains = await pain_signals(session, now - timedelta(days=7 * WEEKS), limit=1000)
-    pains = pains[:: max(1, len(pains) // 50)][:50]  # spread over all sources, not the first 50
-    pains = [{**p, "id": f"P{n}", "uid": p["id"]} for n, p in enumerate(pains, 1)]
+    pains, web_known = await bank_problems(session, topic)
     experience = list(
         (
             await session.execute(select(RawMaterial.text).where(RawMaterial.confidentiality == "public"))
@@ -181,6 +181,18 @@ async def brainstorm(
     problems = [p.model_dump() for p in r.output.problems]
     real = await _real_urls({p["url"] for p in problems})
     problems = [p for p in problems if p["url"] in real]
+    web = [
+        {k: p[k] for k in ("who", "problem", "today")}
+        | {
+            "evidence": {
+                "url": p["url"],
+                "source": urlsplit(p["url"]).hostname,
+                "date": now.date().isoformat(),
+            }
+        }
+        for p in problems
+    ]
+    await add_problems(session, web, run_id)
 
     await progress("brainstorm_diverge")
     r = await _ask(
@@ -189,7 +201,7 @@ async def brainstorm(
             **who,
             "topic": topic,
             "shifts": shifts,
-            "problems": problems,
+            "problems": problems + [p for p in web_known if p["url"] not in real],
             "stories": pick(used),
             "experience": experience,
             "kept": [i.title for i in ideas if i.status not in ("spark", "killed", "archived")],
